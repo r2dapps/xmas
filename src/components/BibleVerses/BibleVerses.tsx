@@ -102,6 +102,22 @@ export const BibleVerses: React.FC<BibleVersesProps> = ({
           </div>
         </div>
 
+        {/* Devotional Purpose: Why We Celebrate Christmas */}
+        <div className="rounded-xl bg-gradient-to-r from-[#173828] to-[#112A1E] border border-[#D4B475]/35 p-3.5 space-y-1.5">
+          <p className="text-xs font-semibold text-[#E5CA94]">
+            Why We Celebrate Christmas — The Gift of Immanuel
+          </p>
+          {language === 'te' && !bilingualView ? (
+            <p className="font-telugu text-xs leading-relaxed text-[#F7F1E5]/90">
+              క్రిస్మస్ కేవలం దీపాలు, బహుమతుల పండుగ కాదు — మనతో నివసించడానికి దేవుడు పంపిన రక్షకుడైన యేసు క్రీస్తు జన్మదినం (లూకా 2:11, యోహాను 3:16). ఈ 25 రోజుల ప్రయాణం ద్వారా ప్రవచనం నుండి పశువుల తొట్టి వరకు దేవుని ప్రేమను కలిసి ధ్యానిద్దాం.
+            </p>
+          ) : (
+            <p className="text-xs leading-relaxed text-[#F7F1E5]/90">
+              Christmas is more than lights and gifts — it celebrates the birth of Jesus Christ, God&apos;s greatest gift of love sent to dwell with us as Immanuel (Luke 2:11, John 3:16). Walk each day from Prophecy to the Manger together.
+            </p>
+          )}
+        </div>
+
         {/* 25-Day Star Trail (Dec 1 – Dec 25) */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-[11px] text-[#D4B475]">

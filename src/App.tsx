@@ -439,8 +439,11 @@ export default function App() {
       setPendingPlacement(null);
       undoRedo.clearStacks();
       handleUpdateSettings({ preferredMode: nextMode });
+      if (nextMode === 'together' && !webrtc.isConnected) {
+        setActiveModal('invitation');
+      }
     },
-    [undoRedo, handleUpdateSettings],
+    [undoRedo, handleUpdateSettings, webrtc.isConnected],
   );
 
   const handleStartDemo = useCallback(() => {
@@ -829,10 +832,14 @@ export default function App() {
           e2eeFingerprint={webrtc.e2eeFingerprint}
           partnerName={webrtc.connectedPartnerName}
           roomCode={webrtc.roomCode}
+          members={webrtc.members}
+          isRoomAdmin={webrtc.isRoomAdmin}
           voiceState={webrtc.voiceState}
           onHostRoom={webrtc.hostRoom}
           onJoinRoom={webrtc.joinRoom}
           onToggleVoice={webrtc.toggleVoice}
+          onAdminMuteMember={webrtc.adminMuteMember}
+          onAdminKickMember={webrtc.adminKickMember}
           onCreateOffer={webrtc.createOffer}
           onAcceptOffer={webrtc.acceptOffer}
           onAcceptAnswer={webrtc.acceptAnswer}
@@ -1144,10 +1151,14 @@ export default function App() {
         e2eeFingerprint={webrtc.e2eeFingerprint}
         partnerName={webrtc.connectedPartnerName}
         roomCode={webrtc.roomCode}
+        members={webrtc.members}
+        isRoomAdmin={webrtc.isRoomAdmin}
         voiceState={webrtc.voiceState}
         onHostRoom={webrtc.hostRoom}
         onJoinRoom={webrtc.joinRoom}
         onToggleVoice={webrtc.toggleVoice}
+        onAdminMuteMember={webrtc.adminMuteMember}
+        onAdminKickMember={webrtc.adminKickMember}
         onCreateOffer={webrtc.createOffer}
         onAcceptOffer={webrtc.acceptOffer}
         onAcceptAnswer={webrtc.acceptAnswer}

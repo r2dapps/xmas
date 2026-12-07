@@ -159,13 +159,23 @@ const CAROL_SEQUENCES: Record<Exclude<CarolMode, 'auto'>, CarolPhraseNote[]> = {
 
 const CUSTOM_AUDIO_DB = 'Noel_CustomAudio';
 const CUSTOM_AUDIO_STORE = 'tracks';
-const CUSTOM_AUDIO_KEY = 'custom_carol';
+
+export interface CustomTrackInfo {
+  id: string;
+  name: string;
+}
 
 interface StoredAudioTrack {
   id: string;
   name: string;
   blob: Blob;
   updatedAt: number;
+}
+
+interface LoadedCustomTrack {
+  id: string;
+  name: string;
+  url: string;
 }
 
 function openAudioDb(): Promise<IDBDatabase> {
@@ -192,8 +202,8 @@ class ChristmasAudioService {
   private carolMode: CarolMode = 'auto';
   private activeDayOffset = 0; // Optional preview day shift for Dec 1-25
   private customAudioEl: HTMLAudioElement | null = null;
-  private customAudioUrl: string | null = null;
-  private customTrackName: string | null = null;
+  private customTracks: LoadedCustomTrack[] = [];
+  private customTrackIndex = 0;
 
   constructor() {
     if (typeof window !== 'undefined' && 'indexedDB' in window) {
@@ -202,63 +212,161 @@ class ChristmasAudioService {
   }
 
   public getCustomTrackName(): string | null {
-    return this.customTrackName;
+    return this.customTracks[this.customTrackIndex]?.name ?? null;
   }
 
-  private attachCustomUrl(url: string, name: string): void {
-    if (this.customAudioUrl) {
-      URL.revokeObjectURL(this.customAudioUrl);
-    }
-    this.customAudioUrl = url;
-    this.customTrackName = name;
+  public getCustomTracks(): CustomTrackInfo[] {
+    return this.customTracks.map((t) => ({ id: t.id, name: t.name }));
+  }
+
+  public getActiveCustomTrackId(): string | null {
+    return this.customTracks[this.customTrackIndex]?.id ?? null;
+  }
+
+  private ensureAudioEl(): HTMLAudioElement {
     if (!this.customAudioEl) {
       this.customAudioEl = new Audio();
-      this.customAudioEl.loop = true;
+      this.customAudioEl.onended = () => {
+        if (this.customTracks.length === 0) return;
+        this.customTrackIndex = (this.customTrackIndex + 1) % this.customTracks.length;
+        const next = this.customTracks[this.customTrackIndex];
+        if (next && this.customAudioEl) {
+          this.customAudioEl.src = next.url;
+          this.customAudioEl.volume = this.muted ? 0 : this.volume;
+          this.customAudioEl.play().catch(() => undefined);
+        }
+      };
     }
-    this.customAudioEl.src = url;
-    this.customAudioEl.volume = this.muted ? 0 : this.volume;
+    return this.customAudioEl;
   }
 
-  public async loadCustomAudioFromStorage(): Promise<string | null> {
+  private syncActiveTrackSrc(): void {
+    if (this.customTracks.length === 0) return;
+    if (this.customTrackIndex >= this.customTracks.length) {
+      this.customTrackIndex = 0;
+    }
+    const active = this.customTracks[this.customTrackIndex];
+    const el = this.ensureAudioEl();
+    el.loop = this.customTracks.length === 1;
+    if (el.src !== active.url) {
+      el.src = active.url;
+    }
+    el.volume = this.muted ? 0 : this.volume;
+  }
+
+  public async loadCustomAudioFromStorage(): Promise<CustomTrackInfo[]> {
     try {
       const db = await openAudioDb();
-      const record = await new Promise<StoredAudioTrack | undefined>((resolve, reject) => {
+      const records = await new Promise<StoredAudioTrack[]>((resolve, reject) => {
         const tx = db.transaction(CUSTOM_AUDIO_STORE, 'readonly');
-        const req = tx.objectStore(CUSTOM_AUDIO_STORE).get(CUSTOM_AUDIO_KEY);
-        req.onsuccess = () => resolve(req.result as StoredAudioTrack | undefined);
+        const req = tx.objectStore(CUSTOM_AUDIO_STORE).getAll();
+        req.onsuccess = () => resolve((req.result as StoredAudioTrack[]) ?? []);
         req.onerror = () => reject(req.error);
       });
-      if (record?.blob) {
-        const url = URL.createObjectURL(record.blob);
-        this.attachCustomUrl(url, record.name);
-        return record.name;
+      this.customTracks.forEach((t) => URL.revokeObjectURL(t.url));
+      this.customTracks = records
+        .filter((r) => Boolean(r?.blob))
+        .sort((a, b) => a.updatedAt - b.updatedAt)
+        .map((r) => ({
+          id: r.id,
+          name: r.name,
+          url: URL.createObjectURL(r.blob),
+        }));
+      if (this.customTracks.length > 0) {
+        this.customTrackIndex = 0;
+        this.syncActiveTrackSrc();
       }
+      return this.getCustomTracks();
     } catch {
-      // Ignore storage read errors
+      return [];
     }
-    return null;
   }
 
-  public async saveCustomAudioFile(file: File): Promise<string> {
+  public async saveCustomAudioFiles(files: FileList | File[]): Promise<CustomTrackInfo[]> {
+    const fileList = Array.from(files);
+    if (fileList.length === 0) return this.getCustomTracks();
+
     const db = await openAudioDb();
-    const record: StoredAudioTrack = {
-      id: CUSTOM_AUDIO_KEY,
-      name: file.name,
-      blob: file,
-      updatedAt: Date.now(),
-    };
+    const now = Date.now();
+    const added: LoadedCustomTrack[] = [];
+
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(CUSTOM_AUDIO_STORE, 'readwrite');
-      tx.objectStore(CUSTOM_AUDIO_STORE).put(record);
+      const store = tx.objectStore(CUSTOM_AUDIO_STORE);
+      fileList.forEach((file, idx) => {
+        const id = `track_${now}_${idx}_${Math.random().toString(36).slice(2, 7)}`;
+        const record: StoredAudioTrack = {
+          id,
+          name: file.name,
+          blob: file,
+          updatedAt: now + idx,
+        };
+        store.put(record);
+        added.push({
+          id,
+          name: file.name,
+          url: URL.createObjectURL(file),
+        });
+      });
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-    const url = URL.createObjectURL(file);
-    this.attachCustomUrl(url, file.name);
+
+    const prevCount = this.customTracks.length;
+    this.customTracks.push(...added);
+    this.customTrackIndex = prevCount;
+    this.syncActiveTrackSrc();
     this.stop();
     this.muted = false;
     this.start();
-    return file.name;
+    return this.getCustomTracks();
+  }
+
+  public playCustomTrackById(id: string): void {
+    const idx = this.customTracks.findIndex((t) => t.id === id);
+    if (idx < 0) return;
+    this.customTrackIndex = idx;
+    this.syncActiveTrackSrc();
+    this.muted = false;
+    this.isPlaying = false;
+    this.start();
+  }
+
+  public async removeCustomTrack(id: string): Promise<CustomTrackInfo[]> {
+    const idx = this.customTracks.findIndex((t) => t.id === id);
+    if (idx >= 0) {
+      const [removed] = this.customTracks.splice(idx, 1);
+      URL.revokeObjectURL(removed.url);
+    }
+    try {
+      const db = await openAudioDb();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(CUSTOM_AUDIO_STORE, 'readwrite');
+        tx.objectStore(CUSTOM_AUDIO_STORE).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch {
+      // Ignore
+    }
+
+    if (this.customTracks.length === 0) {
+      if (this.customAudioEl) {
+        this.customAudioEl.pause();
+        this.customAudioEl.src = '';
+      }
+      if (!this.muted) {
+        this.isPlaying = false;
+        this.start();
+      }
+    } else {
+      this.customTrackIndex = Math.min(this.customTrackIndex, this.customTracks.length - 1);
+      this.syncActiveTrackSrc();
+      if (this.isPlaying && !this.muted) {
+        this.customAudioEl?.play().catch(() => undefined);
+      }
+    }
+    return this.getCustomTracks();
   }
 
   public async clearCustomAudio(): Promise<void> {
@@ -266,16 +374,14 @@ class ChristmasAudioService {
       this.customAudioEl.pause();
       this.customAudioEl.src = '';
     }
-    if (this.customAudioUrl) {
-      URL.revokeObjectURL(this.customAudioUrl);
-      this.customAudioUrl = null;
-    }
-    this.customTrackName = null;
+    this.customTracks.forEach((t) => URL.revokeObjectURL(t.url));
+    this.customTracks = [];
+    this.customTrackIndex = 0;
     try {
       const db = await openAudioDb();
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(CUSTOM_AUDIO_STORE, 'readwrite');
-        tx.objectStore(CUSTOM_AUDIO_STORE).delete(CUSTOM_AUDIO_KEY);
+        tx.objectStore(CUSTOM_AUDIO_STORE).clear();
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
@@ -350,10 +456,10 @@ class ChristmasAudioService {
   }
 
   public start(): void {
-    if (this.customAudioEl && this.customAudioUrl) {
+    if (this.customTracks.length > 0) {
       this.isPlaying = true;
-      this.customAudioEl.volume = this.muted ? 0 : this.volume;
-      this.customAudioEl.play().catch(() => undefined);
+      this.syncActiveTrackSrc();
+      this.customAudioEl?.play().catch(() => undefined);
       return;
     }
     if (this.isPlaying) return;

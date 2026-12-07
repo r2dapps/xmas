@@ -29,7 +29,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
   const isFirstSetup = !existingAuth;
   const [pin, setPin] = useState(isFirstSetup ? DEFAULT_PIN : '');
   const [confirmPin, setConfirmPin] = useState(isFirstSetup ? DEFAULT_PIN : '');
-  const [showPin, setShowPin] = useState(true);
+  const [showPin, setShowPin] = useState(false);
   const [activeField, setActiveField] = useState<'pin' | 'confirm'>('pin');
   const [participantName, setParticipantName] = useState(initialName || 'Beloved');
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +80,11 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
 
     setBusy(true);
     try {
+      if (typeof crypto === 'undefined' || !crypto.subtle) {
+        setError('Secure PIN encryption requires HTTPS on this browser.');
+        setBusy(false);
+        return;
+      }
       if (isFirstSetup) {
         if (pin !== confirmPin) {
           setError('PINs do not match.');
@@ -157,7 +162,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
               showPin ? (
                 ch
               ) : (
-                <span className="w-2.5 h-2.5 rounded-full bg-[#E5CA94]" />
+                <Star className="w-4 h-4 text-[#E5CA94] fill-[#E5CA94]" aria-hidden="true" />
               )
             ) : (
               '·'

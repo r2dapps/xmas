@@ -18,6 +18,16 @@ export type PeerConnectionState =
   | 'disconnected'
   | 'failed';
 
+export type HolidayAvatarIcon = 'tree' | 'star' | 'snow' | 'gift' | 'bell' | 'candle';
+
+export interface RoomMember {
+  id: string;
+  name: string;
+  avatar: HolidayAvatarIcon;
+  isAdmin: boolean;
+  micMuted: boolean;
+}
+
 export interface VoiceState {
   active: boolean;
   muted: boolean;
@@ -31,6 +41,7 @@ export interface WebRTCServiceCallbacks {
   onChannelOpen: (sharedKey: CryptoKey | null, fingerprint: string | null, partnerName: string) => void;
   onChannelClose: () => void;
   onVoiceStateChange?: (state: VoiceState) => void;
+  onMembersChange?: (members: RoomMember[], isAdmin: boolean) => void;
 }
 
 const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
@@ -56,11 +67,22 @@ function generateRoomCode5(): string {
   return Array.from({ length: 5 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
 }
 
+const AVATAR_POOL: HolidayAvatarIcon[] = ['tree', 'star', 'snow', 'gift', 'bell', 'candle'];
+
+function pickRandomAvatar(): HolidayAvatarIcon {
+  return AVATAR_POOL[Math.floor(Math.random() * AVATAR_POOL.length)];
+}
+
 export class WebRTCService {
   private pc: RTCPeerConnection | null = null;
   private dc: RTCDataChannel | null = null;
   private peer: Peer | null = null;
   private peerConn: DataConnection | null = null;
+  private hostClients = new Map<string, { conn: DataConnection; member: RoomMember }>();
+  private isRoomAdmin = false;
+  private localMemberId = `m_${Math.random().toString(36).slice(2, 9)}`;
+  private localAvatar: HolidayAvatarIcon = pickRandomAvatar();
+  private members: RoomMember[] = [];
   private voiceStream: MediaStream | null = null;
   private activeVoiceCall: MediaConnection | null = null;
   private voiceAudioEl: HTMLAudioElement | null = null;
@@ -87,7 +109,74 @@ export class WebRTCService {
   }
 
   public isChannelOpen(): boolean {
-    return this.dc?.readyState === 'open' || Boolean(this.peerConn?.open);
+    return (
+      this.dc?.readyState === 'open' ||
+      Boolean(this.peerConn?.open) ||
+      this.hostClients.size > 0
+    );
+  }
+
+  private broadcastMembersList(): void {
+    if (!this.isRoomAdmin) return;
+    const list: RoomMember[] = [
+      {
+        id: this.localMemberId,
+        name: this.localSenderName,
+        avatar: this.localAvatar,
+        isAdmin: true,
+        micMuted: !this.voiceStream || this.isVoiceMuted,
+      },
+      ...Array.from(this.hostClients.values()).map((c) => c.member),
+    ];
+    this.members = list;
+    this.callbacks.onMembersChange?.(list, true);
+    const payload = JSON.stringify({ __noelMembers: list });
+    this.hostClients.forEach(({ conn }) => {
+      if (conn.open) {
+        try {
+          conn.send(payload);
+        } catch {
+          // Ignore
+        }
+      }
+    });
+  }
+
+  public adminMuteMember(memberId: string, muted: boolean): void {
+    if (!this.isRoomAdmin) return;
+    const entry = this.hostClients.get(memberId);
+    if (!entry) return;
+    entry.member.micMuted = muted;
+    if (entry.conn.open) {
+      try {
+        entry.conn.send(JSON.stringify({ __noelControl: 'mute_mic', muted }));
+      } catch {
+        // Ignore
+      }
+    }
+    this.broadcastMembersList();
+  }
+
+  public adminKickMember(memberId: string): void {
+    if (!this.isRoomAdmin) return;
+    const entry = this.hostClients.get(memberId);
+    if (!entry) return;
+    if (entry.conn.open) {
+      try {
+        entry.conn.send(JSON.stringify({ __noelControl: 'kick' }));
+      } catch {
+        // Ignore
+      }
+    }
+    window.setTimeout(() => {
+      try {
+        entry.conn.close();
+      } catch {
+        // Ignore
+      }
+    }, 120);
+    this.hostClients.delete(memberId);
+    this.broadcastMembersList();
   }
 
   private emitVoiceState(detail?: string): void {
@@ -133,8 +222,8 @@ export class WebRTCService {
   }
 
   public async toggleVoice(): Promise<void> {
-    if (!this.peerConn?.open || !this.peer) {
-      this.emitVoiceState('Connect via Room Code first to use live voice chat');
+    if ((!this.peerConn?.open && this.hostClients.size === 0) || !this.peer) {
+      this.emitVoiceState('Connect to a room first to use live voice chat');
       return;
     }
 
@@ -160,10 +249,17 @@ export class WebRTCService {
           } else if (track) {
             this.activeVoiceCall.peerConnection.addTrack(track, this.voiceStream);
           }
-        } else if (this.peerConn.peer) {
+        } else if (this.peerConn?.peer) {
           const call = this.peer.call(this.peerConn.peer, this.voiceStream);
           this.attachVoiceCall(call);
+        } else if (this.isRoomAdmin) {
+          const firstClient = Array.from(this.hostClients.values())[0];
+          if (firstClient?.conn.peer) {
+            const call = this.peer.call(firstClient.conn.peer, this.voiceStream);
+            this.attachVoiceCall(call);
+          }
         }
+        this.notifyMicState(false);
       } catch {
         this.voiceStream = null;
         this.isVoiceMuted = true;
@@ -175,6 +271,19 @@ export class WebRTCService {
         t.enabled = !this.isVoiceMuted;
       });
       this.emitVoiceState(this.isVoiceMuted ? 'Microphone muted' : 'Microphone unmuted');
+      this.notifyMicState(this.isVoiceMuted);
+    }
+  }
+
+  private notifyMicState(muted: boolean): void {
+    if (this.isRoomAdmin) {
+      this.broadcastMembersList();
+    } else if (this.peerConn?.open) {
+      try {
+        this.peerConn.send(JSON.stringify({ __noelMicState: { id: this.localMemberId, muted } }));
+      } catch {
+        // Ignore
+      }
     }
   }
 
@@ -212,19 +321,43 @@ export class WebRTCService {
     };
   }
 
-  private attachPeerDataConnection(conn: DataConnection): void {
-    this.peerConn = conn;
+  private attachPeerDataConnection(conn: DataConnection, asHost: boolean): void {
+    if (!asHost) {
+      this.peerConn = conn;
+    }
     let opened = false;
+    const clientKey = conn.peer || `guest_${Math.random().toString(36).slice(2, 8)}`;
 
     const handleOpen = () => {
       if (opened) return;
       opened = true;
       this.sharedAesKey = null;
       this.keyFingerprint = null;
-      try {
-        conn.send(JSON.stringify({ __noelHello: true, senderName: this.localSenderName }));
-      } catch {
-        // Ignore
+      if (asHost) {
+        this.hostClients.set(clientKey, {
+          conn,
+          member: {
+            id: clientKey,
+            name: 'Guest',
+            avatar: pickRandomAvatar(),
+            isAdmin: false,
+            micMuted: true,
+          },
+        });
+        this.broadcastMembersList();
+      } else {
+        try {
+          conn.send(
+            JSON.stringify({
+              __noelHello: true,
+              senderId: this.localMemberId,
+              senderName: this.localSenderName,
+              avatar: this.localAvatar,
+            }),
+          );
+        } catch {
+          // Ignore
+        }
       }
       this.callbacks.onStateChange('connected');
       this.callbacks.onChannelOpen(null, null, this.partnerName);
@@ -239,38 +372,121 @@ export class WebRTCService {
     conn.on('data', (data) => {
       if (typeof data !== 'string') return;
       try {
-        const maybeHello = JSON.parse(data) as { __noelHello?: boolean; senderName?: string };
-        if (maybeHello.__noelHello) {
-          if (maybeHello.senderName) {
-            this.partnerName = maybeHello.senderName;
+        const parsed = JSON.parse(data) as {
+          __noelHello?: boolean;
+          __noelMembers?: RoomMember[];
+          __noelControl?: 'mute_mic' | 'kick';
+          __noelMicState?: { id: string; muted: boolean };
+          muted?: boolean;
+          senderId?: string;
+          senderName?: string;
+          avatar?: HolidayAvatarIcon;
+        };
+
+        if (parsed.__noelHello && asHost) {
+          const entry = this.hostClients.get(clientKey);
+          if (entry) {
+            entry.member.name = parsed.senderName || 'Guest';
+            if (parsed.avatar) entry.member.avatar = parsed.avatar;
+            this.partnerName =
+              this.hostClients.size > 1
+                ? `${this.hostClients.size} Friends`
+                : entry.member.name;
+            this.broadcastMembersList();
             this.callbacks.onChannelOpen(null, null, this.partnerName);
           }
+          return;
+        }
+
+        if (parsed.__noelMicState && asHost) {
+          const entry = this.hostClients.get(clientKey);
+          if (entry) {
+            entry.member.micMuted = Boolean(parsed.__noelMicState.muted);
+            this.broadcastMembersList();
+          }
+          return;
+        }
+
+        if (parsed.__noelMembers && !asHost) {
+          this.members = parsed.__noelMembers;
+          const others = this.members.filter((m) => m.id !== this.localMemberId);
+          this.partnerName =
+            others.length > 1
+              ? `${others.length} Friends`
+              : others[0]?.name || 'Host';
+          this.callbacks.onMembersChange?.(this.members, false);
+          return;
+        }
+
+        if (parsed.__noelControl === 'mute_mic' && !asHost) {
+          const nextMuted = Boolean(parsed.muted);
+          this.isVoiceMuted = nextMuted;
+          if (this.voiceStream) {
+            this.voiceStream.getAudioTracks().forEach((t) => {
+              t.enabled = !nextMuted;
+            });
+          }
+          this.emitVoiceState(nextMuted ? 'Muted by room host' : 'Unmuted by room host');
+          this.notifyMicState(nextMuted);
+          return;
+        }
+
+        if (parsed.__noelControl === 'kick' && !asHost) {
+          this.closeConnectionOnly();
+          this.callbacks.onStateChange('disconnected', 'You were removed from the room by the host.');
+          this.callbacks.onChannelClose();
           return;
         }
       } catch {
         // Regular sync message
       }
+
+      if (asHost) {
+        // Relay sync message to other guests in multi-user room
+        this.hostClients.forEach((other, key) => {
+          if (key !== clientKey && other.conn.open) {
+            try {
+              other.conn.send(data);
+            } catch {
+              // Ignore
+            }
+          }
+        });
+      }
       this.callbacks.onMessage(data);
     });
 
     conn.on('close', () => {
-      if (this.peerConn === conn) {
-        this.peerConn = null;
+      if (asHost) {
+        this.hostClients.delete(clientKey);
+        this.broadcastMembersList();
+        if (this.hostClients.size === 0) {
+          this.stopVoice();
+          this.callbacks.onStateChange('awaiting_answer', 'Waiting for friends to join...');
+        }
+      } else {
+        if (this.peerConn === conn) {
+          this.peerConn = null;
+        }
+        this.stopVoice();
+        this.callbacks.onStateChange('disconnected', 'Disconnected from room.');
+        this.callbacks.onChannelClose();
       }
-      this.stopVoice();
-      this.callbacks.onStateChange('disconnected', 'Partner disconnected.');
-      this.callbacks.onChannelClose();
     });
 
     conn.on('error', () => {
-      this.callbacks.onStateChange('failed', 'Peer connection error occurred.');
+      if (!asHost) {
+        this.callbacks.onStateChange('failed', 'Peer connection error occurred.');
+      }
     });
   }
 
   public hostRoom(senderName: string): Promise<string> {
     this.closeConnectionOnly();
+    this.isRoomAdmin = true;
     this.localSenderName = senderName || 'Host';
-    this.partnerName = 'Partner';
+    this.localAvatar = pickRandomAvatar();
+    this.partnerName = 'Waiting...';
     this.callbacks.onStateChange('creating_offer');
 
     return new Promise((resolve, reject) => {
@@ -283,16 +499,13 @@ export class WebRTCService {
 
         p.on('open', () => {
           settled = true;
+          this.broadcastMembersList();
           this.callbacks.onStateChange('awaiting_answer');
           resolve(code);
         });
 
         p.on('connection', (conn) => {
-          if (this.peerConn?.open) {
-            conn.close();
-            return;
-          }
-          this.attachPeerDataConnection(conn);
+          this.attachPeerDataConnection(conn, true);
         });
 
         p.on('call', (call) => {
@@ -338,8 +551,10 @@ export class WebRTCService {
     }
 
     this.closeConnectionOnly();
+    this.isRoomAdmin = false;
     this.localSenderName = senderName || 'Guest';
-    this.partnerName = 'Partner';
+    this.localAvatar = pickRandomAvatar();
+    this.partnerName = 'Host';
     this.callbacks.onStateChange('connecting');
 
     return new Promise((resolve, reject) => {
@@ -349,7 +564,7 @@ export class WebRTCService {
 
       p.on('open', () => {
         const conn = p.connect(`${PEER_ID_PREFIX}${cleanCode}`, { reliable: true });
-        this.attachPeerDataConnection(conn);
+        this.attachPeerDataConnection(conn, false);
         if (!settled) {
           settled = true;
           resolve();
@@ -573,6 +788,16 @@ export class WebRTCService {
   }
 
   public sendRaw(payload: string): boolean {
+    if (this.isRoomAdmin && this.hostClients.size > 0) {
+      let sent = false;
+      this.hostClients.forEach(({ conn }) => {
+        if (conn.open) {
+          conn.send(payload);
+          sent = true;
+        }
+      });
+      return sent;
+    }
     if (this.peerConn?.open) {
       this.peerConn.send(payload);
       return true;
@@ -586,6 +811,17 @@ export class WebRTCService {
 
   private closeConnectionOnly(): void {
     this.stopVoice();
+    this.hostClients.forEach(({ conn }) => {
+      try {
+        conn.close();
+      } catch {
+        // Ignore
+      }
+    });
+    this.hostClients.clear();
+    this.members = [];
+    this.isRoomAdmin = false;
+    this.callbacks.onMembersChange?.([], false);
     if (this.peerConn) {
       try {
         this.peerConn.close();

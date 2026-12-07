@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PeerConnectionState, VoiceState, WebRTCService } from '../services/webrtcService';
+import {
+  PeerConnectionState,
+  RoomMember,
+  VoiceState,
+  WebRTCService,
+} from '../services/webrtcService';
 import { decodeSyncMessage, encodeSyncMessage } from '../services/synchronizationService';
 import { SyncMessage } from '../types/christmas';
 
@@ -12,6 +17,8 @@ export function useWebRTC(params: {
   const [e2eeFingerprint, setE2eeFingerprint] = useState<string | null>(null);
   const [connectedPartnerName, setConnectedPartnerName] = useState<string | null>(null);
   const [roomCode, setRoomCode] = useState<string | null>(null);
+  const [members, setMembers] = useState<RoomMember[]>([]);
+  const [isRoomAdmin, setIsRoomAdmin] = useState(false);
   const [voiceState, setVoiceState] = useState<VoiceState>({
     active: false,
     muted: true,
@@ -39,6 +46,10 @@ export function useWebRTC(params: {
       },
       onVoiceStateChange: (nextVoice) => {
         setVoiceState(nextVoice);
+      },
+      onMembersChange: (nextMembers, adminFlag) => {
+        setMembers(nextMembers);
+        setIsRoomAdmin(adminFlag);
       },
       onMessage: async (raw) => {
         const decoded = await decodeSyncMessage(raw, svc.getSharedKey());
@@ -74,6 +85,14 @@ export function useWebRTC(params: {
 
   const stopVoice = useCallback(() => {
     serviceRef.current?.stopVoice();
+  }, []);
+
+  const adminMuteMember = useCallback((memberId: string, muted: boolean) => {
+    serviceRef.current?.adminMuteMember(memberId, muted);
+  }, []);
+
+  const adminKickMember = useCallback((memberId: string) => {
+    serviceRef.current?.adminKickMember(memberId);
   }, []);
 
   const createOffer = useCallback(
@@ -125,12 +144,16 @@ export function useWebRTC(params: {
     e2eeFingerprint,
     connectedPartnerName,
     roomCode,
+    members,
+    isRoomAdmin,
     voiceState,
     isConnected: connectionState === 'connected',
     hostRoom,
     joinRoom,
     toggleVoice,
     stopVoice,
+    adminMuteMember,
+    adminKickMember,
     createOffer,
     acceptOffer,
     acceptAnswer,

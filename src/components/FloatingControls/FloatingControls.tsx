@@ -10,6 +10,8 @@ import {
   Flame,
   HeartHandshake,
   Lock,
+  Mic,
+  MicOff,
   Plus,
   Redo2,
   Settings,
@@ -335,7 +337,10 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onSwitchMode('together')}
+                onClick={() => {
+                  onSwitchMode('together');
+                  onOpenConnect();
+                }}
                 className={`px-2 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap ${
                   mode === 'together' ? 'bg-[#A61C24] text-[#F7F1E5]' : 'text-[#CFC4B0]'
                 }`}
@@ -343,6 +348,39 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
                 Together
               </button>
             </div>
+
+            {mode === 'together' && (
+              <div className="sm:hidden flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={onOpenConnect}
+                  aria-label="Room and partner pairing"
+                  title="Room & Members"
+                  className="h-[38px] px-2.5 rounded-xl bg-[#173828] border border-[#D4B475]/45 text-[#E5CA94] flex items-center gap-1 text-[11px] font-medium whitespace-nowrap"
+                >
+                  <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{connectionState === 'connected' ? 'Room' : 'Pair'}</span>
+                </button>
+                {connectionState === 'connected' && onToggleVoice && (
+                  <button
+                    type="button"
+                    onClick={onToggleVoice}
+                    aria-label={voiceState?.active && !voiceState?.muted ? 'Mute mic' : 'Enable mic'}
+                    className={`h-[38px] w-[38px] rounded-xl border flex items-center justify-center ${
+                      voiceState?.active && !voiceState?.muted
+                        ? 'bg-[#A61C24] border-[#E5CA94]/50 text-[#F7F1E5]'
+                        : 'bg-[#173828] border-[#D4B475]/40 text-[#E5CA94]'
+                    }`}
+                  >
+                    {voiceState?.active && !voiceState?.muted ? (
+                      <Mic className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <MicOff className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </button>
+                )}
+              </div>
+            )}
 
             <button
               type="button"

@@ -1,6 +1,46 @@
 import React, { useState } from 'react';
-import { Check, Copy, Lock, Mic, MicOff, Radio, Share2, ShieldCheck, X } from 'lucide-react';
-import { PeerConnectionState, VoiceState } from '../../services/webrtcService';
+import {
+  Bell,
+  Check,
+  Copy,
+  Crown,
+  Flame,
+  Gift,
+  Lock,
+  Mic,
+  MicOff,
+  Radio,
+  Share2,
+  ShieldCheck,
+  Snowflake,
+  Star,
+  TreePine,
+  UserX,
+  X,
+} from 'lucide-react';
+import {
+  HolidayAvatarIcon,
+  PeerConnectionState,
+  RoomMember,
+  VoiceState,
+} from '../../services/webrtcService';
+
+function renderMemberAvatar(avatar: HolidayAvatarIcon) {
+  switch (avatar) {
+    case 'tree':
+      return <TreePine className="w-4 h-4 text-[#6ee7b7]" aria-hidden="true" />;
+    case 'star':
+      return <Star className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />;
+    case 'snow':
+      return <Snowflake className="w-4 h-4 text-[#bae6fd]" aria-hidden="true" />;
+    case 'gift':
+      return <Gift className="w-4 h-4 text-[#fca5a5]" aria-hidden="true" />;
+    case 'bell':
+      return <Bell className="w-4 h-4 text-[#fde68a]" aria-hidden="true" />;
+    case 'candle':
+      return <Flame className="w-4 h-4 text-[#fdba74]" aria-hidden="true" />;
+  }
+}
 
 interface InvitationModalProps {
   isOpen: boolean;
@@ -12,10 +52,14 @@ interface InvitationModalProps {
   e2eeFingerprint: string | null;
   partnerName: string | null;
   roomCode: string | null;
+  members: RoomMember[];
+  isRoomAdmin: boolean;
   voiceState: VoiceState;
   onHostRoom: (senderName: string) => Promise<string>;
   onJoinRoom: (code: string, senderName: string) => Promise<void>;
   onToggleVoice: () => Promise<void>;
+  onAdminMuteMember: (memberId: string, muted: boolean) => void;
+  onAdminKickMember: (memberId: string) => void;
   onCreateOffer: (args: {
     senderId: string;
     senderName: string;
@@ -40,10 +84,14 @@ export const InvitationModal: React.FC<InvitationModalProps> = ({
   e2eeFingerprint,
   partnerName,
   roomCode,
+  members,
+  isRoomAdmin,
   voiceState,
   onHostRoom,
   onJoinRoom,
   onToggleVoice,
+  onAdminMuteMember,
+  onAdminKickMember,
   onCreateOffer,
   onAcceptOffer,
   onAcceptAnswer,
@@ -196,6 +244,81 @@ export const InvitationModal: React.FC<InvitationModalProps> = ({
                 <p className="text-xs text-[#CFC4B0]">{voiceState.detail}</p>
               )}
             </div>
+
+            {members.length > 0 && (
+              <div className="rounded-xl bg-[#0B1F15]/85 border border-[#D4B475]/25 p-3.5 space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#D4B475]">
+                  Room Members ({members.length})
+                </p>
+                <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                  {members.map((m) => (
+                    <div
+                      key={m.id}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-[#112A1E] border border-[#D4B475]/20 px-3 py-2"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-7 h-7 rounded-full bg-[#173828] border border-[#D4B475]/35 flex items-center justify-center shrink-0">
+                          {renderMemberAvatar(m.avatar)}
+                        </span>
+                        <span className="text-xs font-medium text-[#F7F1E5] truncate">
+                          {m.name}
+                        </span>
+                        {m.isAdmin && (
+                          <Crown
+                            className="w-3.5 h-3.5 text-[#E5CA94] shrink-0"
+                            aria-label="Room Host"
+                          />
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isRoomAdmin && !m.isAdmin ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onAdminMuteMember(m.id, !m.micMuted)}
+                              aria-label={m.micMuted ? `Unmute ${m.name}` : `Mute ${m.name}`}
+                              title={m.micMuted ? `Unmute ${m.name}` : `Mute ${m.name}`}
+                              className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors ${
+                                m.micMuted
+                                  ? 'bg-[#0B1F15] border-[#D4B475]/25 text-[#CFC4B0]'
+                                  : 'bg-[#173828] border-[#D4B475]/45 text-[#E5CA94]'
+                              }`}
+                            >
+                              {m.micMuted ? (
+                                <MicOff className="w-3.5 h-3.5" aria-hidden="true" />
+                              ) : (
+                                <Mic className="w-3.5 h-3.5" aria-hidden="true" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onAdminKickMember(m.id)}
+                              aria-label={`Remove ${m.name}`}
+                              title={`Remove ${m.name}`}
+                              className="w-8 h-8 rounded-lg border border-[#A61C24]/50 bg-[#A61C24]/25 text-[#fca5a5] hover:bg-[#A61C24] hover:text-[#F7F1E5] flex items-center justify-center transition-colors"
+                            >
+                              <UserX className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          </>
+                        ) : (
+                          <span
+                            className="w-7 h-7 rounded-lg bg-[#0B1F15]/70 flex items-center justify-center text-[#CFC4B0]"
+                            title={m.micMuted ? 'Mic muted' : 'Mic live'}
+                          >
+                            {m.micMuted ? (
+                              <MicOff className="w-3.5 h-3.5" aria-hidden="true" />
+                            ) : (
+                              <Mic className="w-3.5 h-3.5 text-[#E5CA94]" aria-hidden="true" />
+                            )}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap gap-3">
               <button

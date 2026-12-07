@@ -415,6 +415,16 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     selectionRing.visible = false;
     arAnchorGroup.add(selectionRing);
 
+    // WebAR Ground Contact Shadow Receiver (grounds the 3D tree on real surfaces)
+    const arShadowGeo = new THREE.CircleGeometry(4.5, 48);
+    const arShadowMat = new THREE.ShadowMaterial({ opacity: 0.42 });
+    const arShadowFloor = new THREE.Mesh(arShadowGeo, arShadowMat);
+    arShadowFloor.rotation.x = -Math.PI / 2;
+    arShadowFloor.position.y = 0.006;
+    arShadowFloor.receiveShadow = true;
+    arShadowFloor.visible = false;
+    arAnchorGroup.add(arShadowFloor);
+
     // Snowfall particles
     const snow = createSnowSystem(480);
     scene.add(snow.points);
@@ -578,9 +588,13 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
         controls.maxPolarAngle = Math.PI / 2 - 0.04;
       }
       floorMesh.visible = !active;
+      arShadowFloor.visible = active;
       perimeterTrees.visible = !active;
       skyAtmosphere.group.visible = !active;
       winterVillage.group.visible = !active;
+      if (!active) {
+        arAnchorGroup.position.set(0, 0, 0);
+      }
     };
     arModeUpdateRef.current = applyArMode;
     applyArMode(propsRef.current.arModeActive);
@@ -1008,6 +1022,8 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
       floorGeo.dispose();
       floorMat.dispose();
       floorTex.dispose();
+      arShadowGeo.dispose();
+      arShadowMat.dispose();
       perimeterGeo.dispose();
       perimeterMat.dispose();
       envTarget.dispose();

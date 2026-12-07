@@ -12,7 +12,7 @@ import {
   TreeVariant,
 } from '../../types/christmas';
 import { getCommonTimezones } from '../../utils/timezone';
-import { audioService } from '../../services/audioService';
+import { audioService, CustomTrackInfo } from '../../services/audioService';
 import { CameraPreset } from '../ChristmasScene/ChristmasScene';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -58,21 +58,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
-  const [customTrackName, setCustomTrackName] = useState<string | null>(() =>
-    audioService.getCustomTrackName(),
+  const [customTracks, setCustomTracks] = useState<CustomTrackInfo[]>(() =>
+    audioService.getCustomTracks(),
+  );
+  const [activeTrackId, setActiveTrackId] = useState<string | null>(() =>
+    audioService.getActiveCustomTrackId(),
   );
 
   if (!isOpen) return null;
 
   const handleAudioFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
     try {
-      const savedName = await audioService.saveCustomAudioFile(file);
-      setCustomTrackName(savedName);
+      const updated = await audioService.saveCustomAudioFiles(files);
+      setCustomTracks(updated);
+      setActiveTrackId(audioService.getActiveCustomTrackId());
       onUpdateSettings({ soundMuted: false });
     } catch {
-      setBackupMessage('Could not load audio file from device storage.');
+      setBackupMessage('Could not load audio file(s) from device storage.');
     }
     e.target.value = '';
   };
@@ -345,47 +349,96 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
-          {/* Custom Music from Device Storage */}
-          <div className="pt-2 flex flex-wrap items-center justify-between gap-2.5 rounded-lg bg-[#0B1F15]/80 border border-[#D4B475]/25 px-3 py-2.5">
-            <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-medium text-[#E5CA94]">
-                Custom Music from Device Storage
-              </p>
-              <p className="text-[11px] text-[#CFC4B0] truncate">
-                {customTrackName ? `Playing: ${customTrackName}` : 'Using built-in procedural carols'}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => audioInputRef.current?.click()}
-                className="min-h-[36px] px-3 rounded-lg border border-[#D4B475]/45 bg-[#173828] text-xs font-medium text-[#F7F1E5] inline-flex items-center gap-1.5"
-              >
-                <Music className="w-3.5 h-3.5 text-[#D4B475]" aria-hidden="true" />
-                <span>{customTrackName ? 'Change Audio' : 'Add Audio File'}</span>
-              </button>
-              {customTrackName && (
+          {/* Custom Music Playlist from Device Storage */}
+          <div className="pt-2 space-y-2.5 rounded-lg bg-[#0B1F15]/80 border border-[#D4B475]/25 px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-medium text-[#E5CA94]">
+                  Custom Music from Device Storage
+                </p>
+                <p className="text-[11px] text-[#CFC4B0] truncate">
+                  {customTracks.length > 0
+                    ? `${customTracks.length} track(s) in playlist`
+                    : 'Using built-in procedural carols'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    void audioService.clearCustomAudio();
-                    setCustomTrackName(null);
-                  }}
-                  className="min-h-[36px] px-2.5 rounded-lg border border-[#D4B475]/30 text-xs text-[#CFC4B0] hover:text-[#F7F1E5]"
-                  title="Remove custom audio and use procedural carols"
-                  aria-label="Remove custom audio"
+                  onClick={() => audioInputRef.current?.click()}
+                  className="min-h-[36px] px-3 rounded-lg border border-[#D4B475]/45 bg-[#173828] text-xs font-medium text-[#F7F1E5] inline-flex items-center gap-1.5"
                 >
-                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Music className="w-3.5 h-3.5 text-[#D4B475]" aria-hidden="true" />
+                  <span>Add Audio Files</span>
                 </button>
-              )}
-              <input
-                ref={audioInputRef}
-                type="file"
-                accept="audio/*"
-                onChange={(e) => void handleAudioFileChange(e)}
-                className="hidden"
-              />
+                {customTracks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void audioService.clearCustomAudio();
+                      setCustomTracks([]);
+                      setActiveTrackId(null);
+                    }}
+                    className="min-h-[36px] px-2.5 rounded-lg border border-[#D4B475]/30 text-xs text-[#CFC4B0] hover:text-[#F7F1E5]"
+                    title="Clear all custom tracks and use procedural carols"
+                    aria-label="Clear all custom audio"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
+                <input
+                  ref={audioInputRef}
+                  type="file"
+                  accept="audio/*"
+                  multiple
+                  onChange={(e) => void handleAudioFileChange(e)}
+                  className="hidden"
+                />
+              </div>
             </div>
+
+            {customTracks.length > 0 && (
+              <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
+                {customTracks.map((track) => {
+                  const isActive = track.id === activeTrackId;
+                  return (
+                    <div
+                      key={track.id}
+                      className={`flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs border ${
+                        isActive
+                          ? 'bg-[#173828] border-[#D4B475]/55 text-[#E5CA94]'
+                          : 'bg-[#0B1F15]/60 border-[#D4B475]/15 text-[#CFC4B0]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          audioService.playCustomTrackById(track.id);
+                          setActiveTrackId(track.id);
+                          onUpdateSettings({ soundMuted: false });
+                        }}
+                        className="flex-1 text-left truncate"
+                      >
+                        {track.name}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void audioService.removeCustomTrack(track.id).then((rest) => {
+                            setCustomTracks(rest);
+                            setActiveTrackId(audioService.getActiveCustomTrackId());
+                          });
+                        }}
+                        aria-label={`Remove ${track.name}`}
+                        className="text-[#CFC4B0] hover:text-[#fca5a5] p-1"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </section>
 
