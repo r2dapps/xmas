@@ -35,9 +35,15 @@ export default defineConfig(() => {
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
+          'apple-touch-icon-xmas.png',
+          'apple-touch-icon-newyear.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'pwa-xmas-192x192.png',
+          'pwa-xmas-512x512.png',
+          'pwa-newyear-192x192.png',
+          'pwa-newyear-512x512.png',
         ],
         manifest: {
           id: normalizedBase,

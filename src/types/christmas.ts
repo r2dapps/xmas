@@ -145,6 +145,14 @@ export interface RoomState {
 
 export type CarolMode = 'auto' | 'jingle_bells' | 'silent_night' | 'joy_to_world' | 'advent_harp';
 
+export type LightColorTheme =
+  | 'warm_gold'
+  | 'multicolor'
+  | 'noel_classic'
+  | 'frosted_ice'
+  | 'aurora_emerald'
+  | 'candy_cane';
+
 export interface AppSettings {
   id: 'user_settings';
   preferredMode: AppMode;
@@ -156,6 +164,7 @@ export interface AppSettings {
   soundMuted: boolean;
   soundVolume: number; // 0..1
   bloomStrength: number; // 0..1.4
+  lightColorTheme?: LightColorTheme;
   carolMode?: CarolMode;
   autoRotateCamera: boolean;
   touchSensitivity: number; // 0.5..1.5

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Copy, Lock, Mic, MicOff, Radio, ShieldCheck, X } from 'lucide-react';
+import { Check, Copy, Lock, Mic, MicOff, Radio, Share2, ShieldCheck, X } from 'lucide-react';
 import { PeerConnectionState, VoiceState } from '../../services/webrtcService';
 
 interface InvitationModalProps {
@@ -57,13 +57,17 @@ export const InvitationModal: React.FC<InvitationModalProps> = ({
   const [pastedOffer, setPastedOffer] = useState('');
   const [answerCode, setAnswerCode] = useState('');
   const [pastedAnswer, setPastedAnswer] = useState('');
-  const [copiedField, setCopiedField] = useState<'room' | 'offer' | 'answer' | null>(null);
+  const [copiedField, setCopiedField] = useState<'room' | 'link' | 'offer' | 'answer' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const copyText = async (text: string, field: 'room' | 'offer' | 'answer') => {
+  const shareUrl = roomCode
+    ? `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(roomCode)}`
+    : '';
+
+  const copyText = async (text: string, field: 'room' | 'link' | 'offer' | 'answer') => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedField(field);
@@ -280,32 +284,72 @@ export const InvitationModal: React.FC<InvitationModalProps> = ({
                     {busy ? 'Opening Room...' : 'Create 5-Character Room Code'}
                   </button>
                 ) : (
-                  <div className="flex items-center justify-between gap-3 rounded-lg bg-[#112A1E] border border-[#D4B475]/40 px-4 py-3">
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider text-[#CFC4B0]">
-                        Share this code with your partner
-                      </p>
-                      <p className="font-mono-tabular text-2xl font-bold tracking-[0.25em] text-[#E5CA94] mt-0.5">
-                        {roomCode}
-                      </p>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-3 rounded-lg bg-[#112A1E] border border-[#D4B475]/40 px-4 py-3">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wider text-[#CFC4B0]">
+                          Share this code with your partner
+                        </p>
+                        <p className="font-mono-tabular text-2xl font-bold tracking-[0.25em] text-[#E5CA94] mt-0.5">
+                          {roomCode}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void copyText(roomCode, 'room')}
+                        className="min-h-[40px] px-3 rounded-lg border border-[#D4B475]/40 text-xs text-[#E5CA94] inline-flex items-center gap-1.5"
+                      >
+                        {copiedField === 'room' ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void copyText(roomCode, 'room')}
-                      className="min-h-[40px] px-3 rounded-lg border border-[#D4B475]/40 text-xs text-[#E5CA94] inline-flex items-center gap-1.5"
-                    >
-                      {copiedField === 'room' ? (
-                        <>
-                          <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Copy</span>
-                        </>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void copyText(shareUrl, 'link')}
+                        className="flex-1 min-h-[40px] px-3 rounded-lg bg-[#173828] border border-[#D4B475]/45 text-xs font-medium text-[#F7F1E5] inline-flex items-center justify-center gap-1.5"
+                      >
+                        {copiedField === 'link' ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-[#E5CA94]" aria-hidden="true" />
+                            <span>Invite Link Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5 text-[#D4B475]" aria-hidden="true" />
+                            <span>Copy Shareable Link</span>
+                          </>
+                        )}
+                      </button>
+                      {typeof navigator !== 'undefined' && 'share' in navigator && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator
+                              .share({
+                                title: 'Noel Together — Join My Christmas Tree',
+                                text: `Join our shared 3D Christmas tree (Room ${roomCode})`,
+                                url: shareUrl,
+                              })
+                              .catch(() => {});
+                          }}
+                          className="min-h-[40px] px-3.5 rounded-lg bg-[#D4B475] text-[#0B1F15] text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Share</span>
+                        </button>
                       )}
-                    </button>
+                    </div>
                   </div>
                 )}
               </div>

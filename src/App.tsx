@@ -215,9 +215,9 @@ export default function App() {
     let active = true;
     (async () => {
       try {
-        const [authRecord, loadedSettings] = await Promise.all([
-          soloDatabase.getPinAuth(),
-          settingsStore.load(),
+        const [[authRecord, loadedSettings]] = await Promise.all([
+          Promise.all([soloDatabase.getPinAuth(), settingsStore.load()]),
+          new Promise((resolve) => window.setTimeout(resolve, 2500)),
         ]);
         if (!active) return;
         setPinAuth(authRecord);
@@ -262,16 +262,13 @@ export default function App() {
           setUnlocked(true);
           setEnteredScene(true);
         } else {
+          const joinRoomParam = new URLSearchParams(window.location.search).get('room')?.trim().toUpperCase();
           setSettings(loadedSettings);
-          setMode(loadedSettings.preferredMode);
-          if (!authRecord) {
-            await loadAllVaults(null, loadedSettings.participantName);
-            if (!active) return;
-            setUnlocked(true);
-            const autostart = new URLSearchParams(window.location.search).get('autostart') === '1';
-            if (loadedSettings.hasCompletedIntro || autostart) {
-              setEnteredScene(true);
-            }
+          setMode(joinRoomParam ? 'together' : loadedSettings.preferredMode);
+          if (joinRoomParam) {
+            setEnteredScene(true);
+            setActiveModal('invitation');
+            void webrtc.joinRoom(joinRoomParam, loadedSettings.participantName).catch(() => {});
           }
         }
       } finally {
@@ -874,6 +871,7 @@ export default function App() {
       <ChristmasScene
         treeVariant={activeTree.variant}
         lightingPreset={activeTree.lighting}
+        lightColorTheme={settings.lightColorTheme ?? 'warm_gold'}
         christmasEveLit={activeTree.christmasEveLit}
         snowfall={settings.snowfall}
         autoRotate={!arModeActive && (sanctuaryView || settings.autoRotateCamera)}

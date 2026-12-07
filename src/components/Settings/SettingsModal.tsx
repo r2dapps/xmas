@@ -1,10 +1,11 @@
 import React, { useRef, useState } from 'react';
-import { Download, Upload, X } from 'lucide-react';
+import { Download, Music, Trash2, Upload, X } from 'lucide-react';
 import {
   AppMode,
   AppSettings,
   AvailabilityState,
   CarolMode,
+  LightColorTheme,
   LightingPreset,
   SnowfallIntensity,
   TreeState,
@@ -55,9 +56,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const audioInputRef = useRef<HTMLInputElement | null>(null);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
+  const [customTrackName, setCustomTrackName] = useState<string | null>(() =>
+    audioService.getCustomTrackName(),
+  );
 
   if (!isOpen) return null;
+
+  const handleAudioFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const savedName = await audioService.saveCustomAudioFile(file);
+      setCustomTrackName(savedName);
+      onUpdateSettings({ soundMuted: false });
+    } catch {
+      setBackupMessage('Could not load audio file from device storage.');
+    }
+    e.target.value = '';
+  };
 
   const timezones = getCommonTimezones(settings.detectedTimezone);
 
@@ -214,6 +232,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <div>
+              <label htmlFor="set-light-colors" className="block text-[11px] text-[#CFC4B0] mb-1">
+                Tree Light Colors (6 Themes)
+              </label>
+              <select
+                id="set-light-colors"
+                value={settings.lightColorTheme ?? 'warm_gold'}
+                onChange={(e) =>
+                  onUpdateSettings({ lightColorTheme: e.target.value as LightColorTheme })
+                }
+                className="w-full min-h-[40px] rounded-lg bg-[#0B1F15] border border-[#D4B475]/30 px-2.5 text-xs text-[#F7F1E5]"
+              >
+                <option value="warm_gold">Warm Champagne Gold</option>
+                <option value="multicolor">Classic Multicolor</option>
+                <option value="noel_classic">Noel Crimson &amp; Gold</option>
+                <option value="frosted_ice">Frosted Winter Ice</option>
+                <option value="aurora_emerald">Aurora Emerald &amp; Gold</option>
+                <option value="candy_cane">Candy Cane Red &amp; Pearl</option>
+              </select>
+            </div>
+
+            <div>
               <label htmlFor="set-snow" className="block text-[11px] text-[#CFC4B0] mb-1">
                 Snowfall
               </label>
@@ -254,7 +293,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <div>
               <label htmlFor="set-bloom" className="block text-[11px] text-[#CFC4B0] mb-1">
-                Candlelight Bloom ({Math.round((settings.bloomStrength ?? 0.45) * 100)}%)
+                Candlelight Bloom ({Math.round((settings.bloomStrength ?? 0.1) * 100)}%)
               </label>
               <input
                 id="set-bloom"
@@ -262,7 +301,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 min={0}
                 max={1.4}
                 step={0.05}
-                value={settings.bloomStrength ?? 0.45}
+                value={settings.bloomStrength ?? 0.1}
                 onChange={(e) =>
                   onUpdateSettings({
                     bloomStrength: Number(e.target.value),
@@ -303,6 +342,49 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               >
                 {settings.autoRotateCamera ? 'Auto-Orbit: On' : 'Auto-Orbit: Off'}
               </button>
+            </div>
+          </div>
+
+          {/* Custom Music from Device Storage */}
+          <div className="pt-2 flex flex-wrap items-center justify-between gap-2.5 rounded-lg bg-[#0B1F15]/80 border border-[#D4B475]/25 px-3 py-2.5">
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-medium text-[#E5CA94]">
+                Custom Music from Device Storage
+              </p>
+              <p className="text-[11px] text-[#CFC4B0] truncate">
+                {customTrackName ? `Playing: ${customTrackName}` : 'Using built-in procedural carols'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => audioInputRef.current?.click()}
+                className="min-h-[36px] px-3 rounded-lg border border-[#D4B475]/45 bg-[#173828] text-xs font-medium text-[#F7F1E5] inline-flex items-center gap-1.5"
+              >
+                <Music className="w-3.5 h-3.5 text-[#D4B475]" aria-hidden="true" />
+                <span>{customTrackName ? 'Change Audio' : 'Add Audio File'}</span>
+              </button>
+              {customTrackName && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void audioService.clearCustomAudio();
+                    setCustomTrackName(null);
+                  }}
+                  className="min-h-[36px] px-2.5 rounded-lg border border-[#D4B475]/30 text-xs text-[#CFC4B0] hover:text-[#F7F1E5]"
+                  title="Remove custom audio and use procedural carols"
+                  aria-label="Remove custom audio"
+                >
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+              <input
+                ref={audioInputRef}
+                type="file"
+                accept="audio/*"
+                onChange={(e) => void handleAudioFileChange(e)}
+                className="hidden"
+              />
             </div>
           </div>
         </section>

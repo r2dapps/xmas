@@ -157,6 +157,30 @@ const CAROL_SEQUENCES: Record<Exclude<CarolMode, 'auto'>, CarolPhraseNote[]> = {
   ],
 };
 
+const CUSTOM_AUDIO_DB = 'Noel_CustomAudio';
+const CUSTOM_AUDIO_STORE = 'tracks';
+const CUSTOM_AUDIO_KEY = 'custom_carol';
+
+interface StoredAudioTrack {
+  id: string;
+  name: string;
+  blob: Blob;
+  updatedAt: number;
+}
+
+function openAudioDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(CUSTOM_AUDIO_DB, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(CUSTOM_AUDIO_STORE)) {
+        req.result.createObjectStore(CUSTOM_AUDIO_STORE, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
 class ChristmasAudioService {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -167,6 +191,102 @@ class ChristmasAudioService {
   private isPlaying = false;
   private carolMode: CarolMode = 'auto';
   private activeDayOffset = 0; // Optional preview day shift for Dec 1-25
+  private customAudioEl: HTMLAudioElement | null = null;
+  private customAudioUrl: string | null = null;
+  private customTrackName: string | null = null;
+
+  constructor() {
+    if (typeof window !== 'undefined' && 'indexedDB' in window) {
+      void this.loadCustomAudioFromStorage();
+    }
+  }
+
+  public getCustomTrackName(): string | null {
+    return this.customTrackName;
+  }
+
+  private attachCustomUrl(url: string, name: string): void {
+    if (this.customAudioUrl) {
+      URL.revokeObjectURL(this.customAudioUrl);
+    }
+    this.customAudioUrl = url;
+    this.customTrackName = name;
+    if (!this.customAudioEl) {
+      this.customAudioEl = new Audio();
+      this.customAudioEl.loop = true;
+    }
+    this.customAudioEl.src = url;
+    this.customAudioEl.volume = this.muted ? 0 : this.volume;
+  }
+
+  public async loadCustomAudioFromStorage(): Promise<string | null> {
+    try {
+      const db = await openAudioDb();
+      const record = await new Promise<StoredAudioTrack | undefined>((resolve, reject) => {
+        const tx = db.transaction(CUSTOM_AUDIO_STORE, 'readonly');
+        const req = tx.objectStore(CUSTOM_AUDIO_STORE).get(CUSTOM_AUDIO_KEY);
+        req.onsuccess = () => resolve(req.result as StoredAudioTrack | undefined);
+        req.onerror = () => reject(req.error);
+      });
+      if (record?.blob) {
+        const url = URL.createObjectURL(record.blob);
+        this.attachCustomUrl(url, record.name);
+        return record.name;
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+    return null;
+  }
+
+  public async saveCustomAudioFile(file: File): Promise<string> {
+    const db = await openAudioDb();
+    const record: StoredAudioTrack = {
+      id: CUSTOM_AUDIO_KEY,
+      name: file.name,
+      blob: file,
+      updatedAt: Date.now(),
+    };
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(CUSTOM_AUDIO_STORE, 'readwrite');
+      tx.objectStore(CUSTOM_AUDIO_STORE).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    const url = URL.createObjectURL(file);
+    this.attachCustomUrl(url, file.name);
+    this.stop();
+    this.muted = false;
+    this.start();
+    return file.name;
+  }
+
+  public async clearCustomAudio(): Promise<void> {
+    if (this.customAudioEl) {
+      this.customAudioEl.pause();
+      this.customAudioEl.src = '';
+    }
+    if (this.customAudioUrl) {
+      URL.revokeObjectURL(this.customAudioUrl);
+      this.customAudioUrl = null;
+    }
+    this.customTrackName = null;
+    try {
+      const db = await openAudioDb();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(CUSTOM_AUDIO_STORE, 'readwrite');
+        tx.objectStore(CUSTOM_AUDIO_STORE).delete(CUSTOM_AUDIO_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch {
+      // Ignore
+    }
+    if (!this.muted) {
+      this.isPlaying = false;
+      this.start();
+    }
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -221,12 +341,21 @@ class ChristmasAudioService {
   }
 
   private applyGain(): void {
+    if (this.customAudioEl) {
+      this.customAudioEl.volume = this.muted ? 0 : this.volume;
+    }
     if (!this.ctx || !this.masterGain) return;
     const target = this.muted ? 0 : this.volume * 0.28;
     this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.15);
   }
 
   public start(): void {
+    if (this.customAudioEl && this.customAudioUrl) {
+      this.isPlaying = true;
+      this.customAudioEl.volume = this.muted ? 0 : this.volume;
+      this.customAudioEl.play().catch(() => undefined);
+      return;
+    }
     if (this.isPlaying) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -237,6 +366,9 @@ class ChristmasAudioService {
 
   public stop(): void {
     this.isPlaying = false;
+    if (this.customAudioEl) {
+      this.customAudioEl.pause();
+    }
     if (this.loopTimer !== null) {
       window.clearTimeout(this.loopTimer);
       this.loopTimer = null;

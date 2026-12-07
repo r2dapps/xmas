@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   Decoration,
+  LightColorTheme,
   LightingPreset,
   SnowfallIntensity,
   TreeVariant,
@@ -30,6 +31,7 @@ export interface ScreenPosition {
 export interface ChristmasSceneProps {
   treeVariant: TreeVariant;
   lightingPreset: LightingPreset;
+  lightColorTheme?: LightColorTheme;
   christmasEveLit: boolean;
   snowfall: SnowfallIntensity;
   autoRotate: boolean;
@@ -159,11 +161,12 @@ const _pointerNdc = new THREE.Vector2();
 export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   treeVariant,
   lightingPreset,
+  lightColorTheme = 'warm_gold',
   christmasEveLit,
   snowfall,
   autoRotate,
   touchSensitivity,
-  bloomStrength = 0.45,
+  bloomStrength = 0.1,
   arModeActive = false,
   decorations,
   selectedDecorationId,
@@ -182,6 +185,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   const propsRef = useRef({
     treeVariant,
     lightingPreset,
+    lightColorTheme,
     christmasEveLit,
     snowfall,
     autoRotate,
@@ -189,6 +193,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     bloomStrength,
     arModeActive,
     placementModeActive,
+    demoAnimationKey,
     selectedDecorationId,
     onSelectDecoration,
     onSelectedScreenPos,
@@ -197,6 +202,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   propsRef.current = {
     treeVariant,
     lightingPreset,
+    lightColorTheme,
     christmasEveLit,
     snowfall,
     autoRotate,
@@ -204,6 +210,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     bloomStrength,
     arModeActive,
     placementModeActive,
+    demoAnimationKey,
     selectedDecorationId,
     onSelectDecoration,
     onSelectedScreenPos,
@@ -243,7 +250,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -262,17 +269,17 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     pmremGenerator.dispose();
 
     const getDefaultCameraDistance = (w: number, h: number) => {
-      const baseZ = 10.65;
+      const baseZ = 7.8;
       if (w < h) {
-        const portraitFactor = Math.min(1.68, Math.max(1.0, (h / w) * 0.72));
+        const portraitFactor = Math.min(1.62, Math.max(1.0, (h / w) * 0.74));
         return baseZ * portraitFactor;
       }
       return baseZ;
     };
 
     const initialDist = getDefaultCameraDistance(width, height);
-    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 90);
-    camera.position.set(0, 3.4, initialDist);
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 90);
+    camera.position.set(1.35, 2.95, initialDist);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(0, 3.12, 0);
@@ -420,13 +427,58 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     const ornamentById = new Map<string, THREE.Group>();
     let animatedOrnaments: Array<{
       group: THREE.Group;
+      targetX: number;
       targetY: number;
+      targetZ: number;
       targetRotY: number;
+      targetScale: number;
       isGround: boolean;
       delay: number;
     }> = [];
     let cascadeStartMs: number | null = null;
     let lightCeremonyStartMs: number | null = null;
+    let jibStartMs: number | null = isSoftwareGl ? null : performance.now();
+    let activeJibPosCurve: THREE.CatmullRomCurve3 | null = null;
+    let activeJibLookCurve: THREE.CatmullRomCurve3 | null = null;
+
+    const buildJibCurves = () => {
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      const heroZ = getDefaultCameraDistance(w, h);
+      activeJibPosCurve = new THREE.CatmullRomCurve3(
+        [
+          new THREE.Vector3(0, 2.2, 13.0), // Outside grand entrance arch
+          new THREE.Vector3(0.9, 3.6, 8.2), // Glide through arch rising toward Star
+          new THREE.Vector3(3.6, 5.2, 2.8), // High near Bethlehem Star
+          new THREE.Vector3(4.8, 4.1, -3.2), // Orbit behind upper boughs
+          new THREE.Vector3(-4.2, 2.8, -3.8), // Orbit left descending
+          new THREE.Vector3(-4.6, 2.0, 2.8), // Sweep past snowman & front boughs
+          new THREE.Vector3(-1.2, 2.3, 6.2), // Swing toward front plaza
+          new THREE.Vector3(1.35, 2.95, heroZ), // Pull back to hero reveal
+        ],
+        false,
+        'catmullrom',
+        0.5,
+      );
+      activeJibLookCurve = new THREE.CatmullRomCurve3(
+        [
+          new THREE.Vector3(0, 2.6, 0),
+          new THREE.Vector3(0, 4.3, 0),
+          new THREE.Vector3(0, 4.8, 0),
+          new THREE.Vector3(0, 3.4, 0),
+          new THREE.Vector3(0, 2.5, 0),
+          new THREE.Vector3(0, 2.0, 0),
+          new THREE.Vector3(0, 2.4, 0),
+          new THREE.Vector3(0, 2.65, 0),
+        ],
+        false,
+        'catmullrom',
+        0.5,
+      );
+    };
+    if (!isSoftwareGl) {
+      buildJibCurves();
+    }
 
     const syncOrnaments = (decs: Decoration[], selectedId: string | null) => {
       ornamentDisposers.forEach((fn) => fn());
@@ -444,16 +496,20 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
         ornamentById.set(dec.id, built.group);
         animatedOrnaments.push({
           group: built.group,
+          targetX: dec.position.x,
           targetY: dec.position.y,
+          targetZ: dec.position.z,
           targetRotY: dec.rotation.y,
+          targetScale: dec.scale,
           isGround: isGroundPlacementType(dec.type),
-          delay: idx * 0.048,
+          delay: idx * 0.042,
         });
       });
 
       if (cascadeStartMs !== null) {
         animatedOrnaments.forEach((item) => {
-          item.group.position.y = item.targetY + 5.8;
+          item.group.position.y = item.targetY + 3.8;
+          item.group.scale.setScalar(0.001);
         });
       }
     };
@@ -462,10 +518,19 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
 
     demoDropStartRef.current = () => {
       cascadeStartMs = performance.now();
+      lightCeremonyStartMs = performance.now();
+      if (!isSoftwareGl && !propsRef.current.arModeActive) {
+        buildJibCurves();
+        jibStartMs = performance.now();
+      }
       animatedOrnaments.forEach((item) => {
-        item.group.position.y = item.targetY + 5.8;
+        item.group.position.y = item.targetY + 3.8;
+        item.group.scale.setScalar(0.001);
       });
     };
+    if (propsRef.current.demoAnimationKey > 0) {
+      demoDropStartRef.current();
+    }
 
     lightCeremonyStartRef.current = () => {
       lightCeremonyStartMs = performance.now();
@@ -535,15 +600,17 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
         _camTargetPos.set(1.9, 1.35, 4.1);
         _camTargetLook.set(0, 0.45, 0);
       } else {
-        _camTargetPos.set(0, 3.4, getDefaultCameraDistance(w, h));
-        _camTargetLook.set(0, 3.12, 0);
+        _camTargetPos.set(1.35, 2.95, getDefaultCameraDistance(w, h));
+        _camTargetLook.set(0, 2.65, 0);
       }
+      jibStartMs = null;
       cameraAnimating = true;
     };
     cameraMoveRef.current = startCameraPreset;
 
     const onControlStart = () => {
       cameraAnimating = false;
+      jibStartMs = null;
     };
     controls.addEventListener('start', onControlStart);
 
@@ -692,31 +759,41 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     let xrActive = false;
 
     const updateDynamicScene = (dt: number, elapsed: number, nowMs: number) => {
-      // Animate cascade demo ornaments falling cleanly from sky to branch tips & skirt
+      // Animate spiral-in & scale-pop cascade demo ornaments to branch tips & skirt
       if (cascadeStartMs !== null) {
         const sinceStart = (nowMs - cascadeStartMs) / 1000;
         let allSettled = true;
-        const dropDuration = 1.05;
+        const dropDuration = 0.95;
         for (let i = 0; i < animatedOrnaments.length; i++) {
           const item = animatedOrnaments[i];
           const localT = sinceStart - item.delay;
           if (localT < 0) {
-            item.group.position.y = item.targetY + 5.8;
-            item.group.rotation.y = item.targetRotY + Math.PI * 1.5;
+            item.group.position.set(item.targetX, item.targetY + 3.8, item.targetZ);
+            item.group.rotation.y = item.targetRotY + Math.PI * 1.4;
+            item.group.scale.setScalar(0.001);
             allSettled = false;
           } else if (localT < dropDuration) {
             const p = localT / dropDuration;
             const eased = 1 - Math.pow(1 - p, 3);
+            const swirl = (1 - eased) * 1.35;
+            const cosS = Math.cos(swirl);
+            const sinS = Math.sin(swirl);
+            const radialPush = 1 + (1 - eased) * 0.45;
+            const sx = (item.targetX * cosS - item.targetZ * sinS) * radialPush;
+            const sz = (item.targetX * sinS + item.targetZ * cosS) * radialPush;
             const bounce =
-              p > 0.78 && !item.isGround
-                ? Math.sin(((p - 0.78) / 0.22) * Math.PI * 2) * 0.045 * (1 - p)
+              p > 0.76 && !item.isGround
+                ? Math.sin(((p - 0.76) / 0.24) * Math.PI * 2) * 0.04 * (1 - p)
                 : 0;
-            item.group.position.y = item.targetY + (1 - eased) * 5.8 + bounce;
-            item.group.rotation.y = item.targetRotY + (1 - eased) * Math.PI * 1.5;
+            item.group.position.set(sx, item.targetY + (1 - eased) * 3.8 + bounce, sz);
+            item.group.rotation.y = item.targetRotY + (1 - eased) * Math.PI * 1.4;
+            const popScale = item.targetScale * Math.min(1.08, eased * 1.15);
+            item.group.scale.setScalar(popScale);
             allSettled = false;
           } else {
-            item.group.position.y = item.targetY;
+            item.group.position.set(item.targetX, item.targetY, item.targetZ);
             item.group.rotation.y = item.targetRotY;
+            item.group.scale.setScalar(item.targetScale);
           }
         }
         if (allSettled) {
@@ -752,6 +829,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
         propsRef.current.christmasEveLit,
         elapsed,
         lightRamp * bloomScale,
+        propsRef.current.lightColorTheme,
       );
       snow.update(dt, elapsed, propsRef.current.snowfall);
     };
@@ -766,7 +844,16 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
       controls.rotateSpeed = propsRef.current.touchSensitivity;
       controls.autoRotate = !isSoftwareGl && propsRef.current.autoRotate;
 
-      if (cameraAnimating) {
+      if (jibStartMs !== null && activeJibPosCurve && activeJibLookCurve && !propsRef.current.arModeActive) {
+        const jibElapsed = (nowMs - jibStartMs) / 7000;
+        if (jibElapsed >= 1) {
+          jibStartMs = null;
+        } else {
+          const t = 0.5 - 0.5 * Math.cos(Math.PI * jibElapsed);
+          activeJibPosCurve.getPointAt(t, camera.position);
+          activeJibLookCurve.getPointAt(t, controls.target);
+        }
+      } else if (cameraAnimating) {
         camera.position.x = THREE.MathUtils.damp(camera.position.x, _camTargetPos.x, 5, dt);
         camera.position.y = THREE.MathUtils.damp(camera.position.y, _camTargetPos.y, 5, dt);
         camera.position.z = THREE.MathUtils.damp(camera.position.z, _camTargetPos.z, 5, dt);

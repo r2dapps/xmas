@@ -59,22 +59,26 @@ export function buildOrnamentGroup(
     clearcoat: dec.type === 'gold_ball' || dec.type === 'silver_ball' ? 1.0 : 0.28,
     clearcoatRoughness: 0.08,
     envMapIntensity: 1.55,
+    side: THREE.DoubleSide,
   });
   const champagneAccent = new THREE.MeshStandardMaterial({
     color: 0xebd090,
     metalness: 0.94,
     roughness: 0.18,
     envMapIntensity: 1.5,
+    side: THREE.DoubleSide,
   });
   const crimsonRibbonMat = new THREE.MeshStandardMaterial({
     color: 0xb61b26,
     metalness: 0.16,
     roughness: 0.52,
+    side: THREE.DoubleSide,
   });
   const warmIvoryMat = new THREE.MeshStandardMaterial({
     color: 0xf8f2e6,
     metalness: 0.06,
     roughness: 0.56,
+    side: THREE.DoubleSide,
   });
   disposables.push(primaryMetal, champagneAccent, crimsonRibbonMat, warmIvoryMat);
 

@@ -270,11 +270,13 @@ export function buildWinterVillage(): WinterVillageHandles {
   group.add(sleighGroup);
 
   // =========================================================================
-  // 3. TWO COZY WOODLAND LANTERN POSTS
+  // 3. COZY WOODLAND LANTERN POSTS
   // =========================================================================
   const postPositions = [
     { x: -3.9, z: -2.2 },
     { x: 3.9, z: -1.8 },
+    { x: -5.2, z: 3.1 },
+    { x: 5.2, z: 2.9 },
   ];
   const postPoleGeo = track(new THREE.CylinderGeometry(0.045, 0.068, 2.25, 10));
   const lanternHeadGeo = track(new THREE.CylinderGeometry(0.15, 0.11, 0.28, 6));
@@ -300,6 +302,356 @@ export function buildWinterVillage(): WinterVillageHandles {
     group.add(post);
   });
 
+  // =========================================================================
+  // 4. ROLLING SNOW VALLEY TERRAIN (Mobile-safe heightfield ring, r = 12..34)
+  // =========================================================================
+  const valleyHeight = (x: number, z: number): number => {
+    const r = Math.hypot(x, z);
+    const blend = THREE.MathUtils.smoothstep(r, 12.2, 18.5);
+    if (blend <= 0) return -0.02;
+    const ridgeA = Math.sin(x * 0.18 + 0.6) * Math.cos(z * 0.16 - 0.4);
+    const ridgeB = Math.sin((x + z) * 0.11) * 0.65;
+    const baseRise = (r - 12.2) * 0.11;
+    return -0.02 + blend * (0.45 + baseRise + (ridgeA + ridgeB) * 0.95);
+  };
+
+  const valleyGeo = track(new THREE.RingGeometry(11.8, 34, 48, 12));
+  valleyGeo.rotateX(-Math.PI / 2);
+  const vPos = valleyGeo.attributes.position;
+  for (let i = 0; i < vPos.count; i++) {
+    const vx = vPos.getX(i);
+    const vz = vPos.getZ(i);
+    vPos.setY(i, valleyHeight(vx, vz));
+  }
+  valleyGeo.computeVertexNormals();
+  const valleyMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xd9e1dc,
+      roughness: 0.92,
+      metalness: 0.02,
+    }),
+  );
+  const valleyMesh = new THREE.Mesh(valleyGeo, valleyMat);
+  valleyMesh.receiveShadow = true;
+  group.add(valleyMesh);
+
+  // =========================================================================
+  // 5. INSTANCED 5-TIER PINE FOREST PERIMETER (5 InstancedMesh draw calls)
+  // =========================================================================
+  const treeCount = 46;
+  const pineTrunkGeo = track(new THREE.CylinderGeometry(0.12, 0.19, 1.1, 6));
+  const pineTier1Geo = track(new THREE.ConeGeometry(1.18, 1.55, 8));
+  const pineTier2Geo = track(new THREE.ConeGeometry(0.96, 1.4, 8));
+  const pineTier3Geo = track(new THREE.ConeGeometry(0.74, 1.25, 8));
+  const pineTier4Geo = track(new THREE.ConeGeometry(0.52, 1.15, 8));
+  const pineGreenMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x163826,
+      roughness: 0.88,
+      metalness: 0.02,
+    }),
+  );
+
+  const trunkInst = new THREE.InstancedMesh(pineTrunkGeo, timberMat, treeCount);
+  const tier1Inst = new THREE.InstancedMesh(pineTier1Geo, pineGreenMat, treeCount);
+  const tier2Inst = new THREE.InstancedMesh(pineTier2Geo, pineGreenMat, treeCount);
+  const tier3Inst = new THREE.InstancedMesh(pineTier3Geo, pineGreenMat, treeCount);
+  const tier4Inst = new THREE.InstancedMesh(pineTier4Geo, snowCapMat, treeCount);
+  const dummy = new THREE.Object3D();
+
+  let placed = 0;
+  for (let i = 0; i < treeCount * 2 && placed < treeCount; i++) {
+    const angle = (i / (treeCount * 1.4)) * Math.PI * 2 + Math.sin(i * 1.7) * 0.18;
+    const radius = 13.8 + ((i * 7) % 14);
+    const tx = Math.cos(angle) * radius;
+    const tz = Math.sin(angle) * radius;
+    // Keep front-center vista & viaduct corridor clear
+    if (tz > 9 && Math.abs(tx) < 6) continue;
+    if (Math.abs(tz + 17.5) < 2.4 && Math.abs(tx) < 16) continue;
+
+    const ty = valleyHeight(tx, tz);
+    const scale = 0.85 + ((i * 13) % 10) * 0.07;
+
+    dummy.position.set(tx, ty + 0.55 * scale, tz);
+    dummy.rotation.set(0, angle, 0);
+    dummy.scale.setScalar(scale);
+    dummy.updateMatrix();
+    trunkInst.setMatrixAt(placed, dummy.matrix);
+
+    dummy.position.set(tx, ty + 1.45 * scale, tz);
+    dummy.updateMatrix();
+    tier1Inst.setMatrixAt(placed, dummy.matrix);
+
+    dummy.position.set(tx, ty + 2.22 * scale, tz);
+    dummy.updateMatrix();
+    tier2Inst.setMatrixAt(placed, dummy.matrix);
+
+    dummy.position.set(tx, ty + 2.92 * scale, tz);
+    dummy.updateMatrix();
+    tier3Inst.setMatrixAt(placed, dummy.matrix);
+
+    dummy.position.set(tx, ty + 3.55 * scale, tz);
+    dummy.updateMatrix();
+    tier4Inst.setMatrixAt(placed, dummy.matrix);
+
+    placed++;
+  }
+  [trunkInst, tier1Inst, tier2Inst, tier3Inst, tier4Inst].forEach((inst) => {
+    inst.count = placed;
+    inst.instanceMatrix.needsUpdate = true;
+    group.add(inst);
+  });
+
+  // =========================================================================
+  // 6. DISTANT STONE VIADUCT BRIDGE (Inspired by Golden Line, z = -17.5)
+  // =========================================================================
+  const viaduct = new THREE.Group();
+  viaduct.position.set(0, 0, -17.5);
+  const deckGeo = track(new THREE.BoxGeometry(28, 0.45, 1.55));
+  const deckMesh = new THREE.Mesh(deckGeo, stoneMat);
+  deckMesh.position.y = 3.1;
+  viaduct.add(deckMesh);
+
+  const deckSnowGeo = track(new THREE.BoxGeometry(28, 0.12, 1.62));
+  const deckSnow = new THREE.Mesh(deckSnowGeo, snowCapMat);
+  deckSnow.position.y = 3.36;
+  viaduct.add(deckSnow);
+
+  const pierGeo = track(new THREE.BoxGeometry(0.85, 3.2, 1.35));
+  const pierCount = 7;
+  const pierInst = new THREE.InstancedMesh(pierGeo, stoneMat, pierCount);
+  for (let i = 0; i < pierCount; i++) {
+    dummy.position.set(-12 + i * 4, 1.45, 0);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    pierInst.setMatrixAt(i, dummy.matrix);
+  }
+  pierInst.instanceMatrix.needsUpdate = true;
+  viaduct.add(pierInst);
+  group.add(viaduct);
+
+  // =========================================================================
+  // 7. CIRCLING MINIATURE HOLIDAY EXPRESS TRAIN + DUAL RAILS & TIES + SMOKE
+  // =========================================================================
+  const trackRadius = 11.1;
+  [trackRadius - 0.18, trackRadius + 0.18].forEach((r) => {
+    const railGeo = track(new THREE.TorusGeometry(r, 0.032, 6, 80));
+    railGeo.rotateX(Math.PI / 2);
+    const rail = new THREE.Mesh(railGeo, darkIronMat);
+    rail.position.y = 0.05;
+    group.add(rail);
+  });
+
+  const tieCount = 72;
+  const tieGeo = track(new THREE.BoxGeometry(0.62, 0.04, 0.14));
+  const tieInst = new THREE.InstancedMesh(tieGeo, timberMat, tieCount);
+  for (let i = 0; i < tieCount; i++) {
+    const a = (i / tieCount) * Math.PI * 2;
+    dummy.position.set(Math.cos(a) * trackRadius, 0.025, Math.sin(a) * trackRadius);
+    dummy.rotation.set(0, -a, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    tieInst.setMatrixAt(i, dummy.matrix);
+  }
+  tieInst.instanceMatrix.needsUpdate = true;
+  group.add(tieInst);
+
+  // Second trail: Viaduct railway track + distant viaduct express train
+  const viaductRailGeo = track(new THREE.BoxGeometry(28, 0.06, 0.06));
+  [-0.22, 0.22].forEach((rz) => {
+    const vr = new THREE.Mesh(viaductRailGeo, darkIronMat);
+    vr.position.set(0, 3.45, -17.5 + rz);
+    group.add(vr);
+  });
+
+  const trainGroup = new THREE.Group();
+  const trainSmokePuffs: THREE.Mesh[] = [];
+  const trainSmokeGeo = track(new THREE.SphereGeometry(0.11, 8, 8));
+
+  const buildCoach = (isLoco: boolean, withSmoke = false) => {
+    const car = new THREE.Group();
+    if (isLoco) {
+      const boiler = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.24, 0.95, 10)), pineGreenMat);
+      boiler.rotation.x = Math.PI / 2;
+      boiler.position.set(0, 0.34, 0.1);
+      car.add(boiler);
+
+      const cab = new THREE.Mesh(track(new THREE.BoxGeometry(0.52, 0.62, 0.48)), crimsonTrimMat);
+      cab.position.set(0, 0.46, -0.48);
+      car.add(cab);
+
+      const funnel = new THREE.Mesh(track(new THREE.CylinderGeometry(0.09, 0.06, 0.34, 8)), goldBrassMat);
+      funnel.position.set(0, 0.68, 0.42);
+      car.add(funnel);
+
+      const headlamp = new THREE.Mesh(track(new THREE.SphereGeometry(0.08, 8, 8)), warmWindowMat);
+      headlamp.position.set(0, 0.42, 0.6);
+      car.add(headlamp);
+
+      if (withSmoke) {
+        for (let i = 0; i < 6; i++) {
+          const puff = new THREE.Mesh(trainSmokeGeo, puffMat);
+          puff.position.set(0, 0.92 + i * 0.22, 0.42 - i * 0.14);
+          car.add(puff);
+          trainSmokePuffs.push(puff);
+        }
+      }
+    } else {
+      const body = new THREE.Mesh(track(new THREE.BoxGeometry(0.52, 0.5, 1.1)), crimsonTrimMat);
+      body.position.set(0, 0.38, 0);
+      car.add(body);
+
+      const roof = new THREE.Mesh(track(new THREE.BoxGeometry(0.56, 0.1, 1.14)), snowCapMat);
+      roof.position.set(0, 0.66, 0);
+      car.add(roof);
+
+      const win = new THREE.Mesh(track(new THREE.BoxGeometry(0.54, 0.16, 0.78)), warmWindowMat);
+      win.position.set(0, 0.42, 0);
+      car.add(win);
+    }
+    return car;
+  };
+
+  const trainCars = [buildCoach(true, true), buildCoach(false), buildCoach(false)];
+  trainCars.forEach((c) => trainGroup.add(c));
+  group.add(trainGroup);
+
+  const viaductTrainGroup = new THREE.Group();
+  const viaductCars = [buildCoach(true), buildCoach(false), buildCoach(false)];
+  viaductCars.forEach((c, idx) => {
+    c.rotation.y = Math.PI / 2;
+    c.position.set(-idx * 1.35, 3.48, -17.5);
+    viaductTrainGroup.add(c);
+  });
+  group.add(viaductTrainGroup);
+
+  // =========================================================================
+  // 8. CHRISTMAS THEME-PARK PLAZA (Walkways, Entrance Arch, Candy Canes, Snowman)
+  // =========================================================================
+  const plazaStoneMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x2f3b35,
+      roughness: 0.86,
+      metalness: 0.06,
+    }),
+  );
+  const plazaRingGeo = track(new THREE.RingGeometry(3.25, 3.72, 48));
+  plazaRingGeo.rotateX(-Math.PI / 2);
+  const plazaRing = new THREE.Mesh(plazaRingGeo, plazaStoneMat);
+  plazaRing.position.y = 0.015;
+  plazaRing.receiveShadow = true;
+  group.add(plazaRing);
+
+  const promenadeGeo = track(new THREE.BoxGeometry(2.35, 0.03, 6.4));
+  const promenade = new THREE.Mesh(promenadeGeo, plazaStoneMat);
+  promenade.position.set(0, 0.015, 6.8);
+  promenade.receiveShadow = true;
+  group.add(promenade);
+
+  const promenadeTrimGeo = track(new THREE.BoxGeometry(0.08, 0.04, 6.4));
+  [-1.2, 1.2].forEach((px) => {
+    const trim = new THREE.Mesh(promenadeTrimGeo, goldBrassMat);
+    trim.position.set(px, 0.02, 6.8);
+    group.add(trim);
+  });
+
+  // Grand Theme-Park Entrance Archway (z = 9.6, wide span so camera vista is unobstructed)
+  const archGroup = new THREE.Group();
+  archGroup.position.set(0, 0, 9.6);
+  const archRadius = 2.45;
+  const archPillarGeo = track(new THREE.CylinderGeometry(0.15, 0.2, 3.1, 10));
+  [-archRadius, archRadius].forEach((ax) => {
+    const pillar = new THREE.Mesh(archPillarGeo, crimsonTrimMat);
+    pillar.position.set(ax, 1.55, 0);
+    pillar.castShadow = true;
+    archGroup.add(pillar);
+
+    const base = new THREE.Mesh(track(new THREE.BoxGeometry(0.56, 0.34, 0.56)), stoneMat);
+    base.position.set(ax, 0.17, 0);
+    archGroup.add(base);
+
+    const goldRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.18, 0.04, 8, 16)), goldBrassMat);
+    goldRing.rotation.x = Math.PI / 2;
+    goldRing.position.set(ax, 3.08, 0);
+    archGroup.add(goldRing);
+  });
+  const archSpanGeo = track(new THREE.TorusGeometry(archRadius, 0.14, 8, 28, Math.PI));
+  const archSpan = new THREE.Mesh(archSpanGeo, wreathMat);
+  archSpan.position.set(0, 3.05, 0);
+  archGroup.add(archSpan);
+
+  // Crest star at top of the entrance arch
+  const archCrest = new THREE.Mesh(track(new THREE.OctahedronGeometry(0.24, 0)), goldBrassMat);
+  archCrest.position.set(0, 3.05 + archRadius + 0.18, 0);
+  archGroup.add(archCrest);
+
+  const archBulbGeo = track(new THREE.SphereGeometry(0.065, 8, 8));
+  for (let i = 0; i <= 8; i++) {
+    const theta = (i / 8) * Math.PI;
+    const bulb = new THREE.Mesh(archBulbGeo, warmWindowMat);
+    bulb.position.set(Math.cos(theta) * archRadius, 3.05 + Math.sin(theta) * archRadius, 0.12);
+    archGroup.add(bulb);
+  }
+  group.add(archGroup);
+
+  // Candy-cane border posts along front promenade
+  const canePoleGeo = track(new THREE.CylinderGeometry(0.055, 0.055, 1.05, 8));
+  const caneHookGeo = track(new THREE.TorusGeometry(0.11, 0.052, 8, 12, Math.PI));
+  [-1.55, 1.55].forEach((cx) => {
+    [4.4, 6.2, 8.0].forEach((cz, idx) => {
+      const cane = new THREE.Group();
+      cane.position.set(cx, 0, cz);
+      const pole = new THREE.Mesh(canePoleGeo, idx % 2 === 0 ? crimsonTrimMat : snowCapMat);
+      pole.position.y = 0.52;
+      cane.add(pole);
+      const hook = new THREE.Mesh(caneHookGeo, idx % 2 === 0 ? snowCapMat : crimsonTrimMat);
+      hook.position.set(cx < 0 ? 0.11 : -0.11, 1.04, 0);
+      cane.add(hook);
+      group.add(cane);
+    });
+  });
+
+  // Jolly Snowman near plaza left
+  const snowman = new THREE.Group();
+  snowman.position.set(-3.4, 0, 4.4);
+  snowman.rotation.y = 0.45;
+  const smBase = new THREE.Mesh(track(new THREE.SphereGeometry(0.44, 14, 14)), snowCapMat);
+  smBase.position.y = 0.4;
+  const smMid = new THREE.Mesh(track(new THREE.SphereGeometry(0.32, 14, 14)), snowCapMat);
+  smMid.position.y = 0.98;
+  const smHead = new THREE.Mesh(track(new THREE.SphereGeometry(0.22, 14, 14)), snowCapMat);
+  smHead.position.y = 1.42;
+  const smScarf = new THREE.Mesh(track(new THREE.TorusGeometry(0.22, 0.055, 8, 16)), crimsonTrimMat);
+  smScarf.rotation.x = Math.PI / 2;
+  smScarf.position.y = 1.24;
+  const smHatBrim = new THREE.Mesh(track(new THREE.CylinderGeometry(0.26, 0.26, 0.04, 12)), darkIronMat);
+  smHatBrim.position.y = 1.62;
+  const smHatTop = new THREE.Mesh(track(new THREE.CylinderGeometry(0.16, 0.17, 0.28, 12)), darkIronMat);
+  smHatTop.position.y = 1.77;
+  const smNose = new THREE.Mesh(
+    track(new THREE.ConeGeometry(0.04, 0.18, 8)),
+    track(new THREE.MeshStandardMaterial({ color: 0xe66a24, roughness: 0.7 })),
+  );
+  smNose.rotation.x = Math.PI / 2;
+  smNose.position.set(0, 1.42, 0.26);
+  snowman.add(smBase, smMid, smHead, smScarf, smHatBrim, smHatTop, smNose);
+  group.add(snowman);
+
+  // Bethlehem / North Pole Signpost near plaza right
+  const signpost = new THREE.Group();
+  signpost.position.set(3.4, 0, 4.2);
+  const signPostPole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.055, 0.065, 1.85, 8)), timberMat);
+  signPostPole.position.y = 0.92;
+  const plankA = new THREE.Mesh(track(new THREE.BoxGeometry(0.95, 0.2, 0.06)), crimsonTrimMat);
+  plankA.position.set(0.15, 1.62, 0);
+  plankA.rotation.y = -0.35;
+  const plankB = new THREE.Mesh(track(new THREE.BoxGeometry(0.85, 0.2, 0.06)), goldBrassMat);
+  plankB.position.set(-0.12, 1.36, 0);
+  plankB.rotation.y = 0.3;
+  signpost.add(signPostPole, plankA, plankB);
+  group.add(signpost);
+
   return {
     group,
     update: (elapsed: number, christmasEveLit: boolean) => {
@@ -313,6 +665,25 @@ export function buildWinterVillage(): WinterVillageHandles {
         const scale = 0.65 + phase * 0.75;
         puff.scale.setScalar(scale);
       });
+
+      trainSmokePuffs.forEach((puff, idx) => {
+        const phase = (elapsed * 0.55 + idx / trainSmokePuffs.length) % 1;
+        puff.position.y = 0.88 + phase * 1.15;
+        puff.position.z = 0.42 - phase * 0.85;
+        puff.position.x = Math.sin(elapsed * 2.2 + idx) * 0.07 * phase;
+        puff.scale.setScalar(0.55 + phase * 1.15);
+      });
+
+      const baseAngle = elapsed * 0.16;
+      trainCars.forEach((car, idx) => {
+        const a = baseAngle - idx * 0.135;
+        car.position.set(Math.cos(a) * trackRadius, 0.05, Math.sin(a) * trackRadius);
+        car.rotation.y = -a;
+      });
+
+      // Viaduct express train glides left-to-right across the stone bridge
+      const vx = ((elapsed * 1.45) % 36) - 18;
+      viaductTrainGroup.position.x = vx;
     },
     dispose: () => {
       disposables.forEach((d) => d.dispose());

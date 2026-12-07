@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LightingPreset, TreeVariant } from '../../types/christmas';
+import { LightColorTheme, LightingPreset, TreeVariant } from '../../types/christmas';
+
+const LIGHT_COLOR_PALETTES: Record<LightColorTheme, number[]> = {
+  warm_gold: [0xffd27d, 0xffae42, 0xffe8a3],
+  multicolor: [0xff3b3b, 0xffd23f, 0x28d160, 0x3898ff, 0xc75cff],
+  noel_classic: [0xd92638, 0xe5ca94, 0xfff4dc],
+  frosted_ice: [0xb8e6ff, 0xffffff, 0x7cc4ff],
+  aurora_emerald: [0x34d399, 0xd4b475, 0x6ee7b7],
+  candy_cane: [0xe6293b, 0xfff6ea],
+};
 import { computeBoughTransforms } from '../../utils/treeGeometryMath';
 
 export interface BuiltTreeHandles {
@@ -9,7 +18,7 @@ export interface BuiltTreeHandles {
   topperGroup: THREE.Group;
   topperLight: THREE.PointLight;
   fairyBulbsMesh: THREE.InstancedMesh;
-  fairyGlowMaterial: THREE.MeshStandardMaterial;
+  fairyGlowMaterial: THREE.MeshBasicMaterial;
   foliageMaterial: THREE.MeshStandardMaterial;
   foliageMesh: THREE.InstancedMesh;
   garlandWire: THREE.Mesh;
@@ -19,6 +28,7 @@ export interface BuiltTreeHandles {
     christmasEveLit: boolean,
     elapsed: number,
     lightRamp?: number,
+    lightColorTheme?: LightColorTheme,
   ) => void;
   dispose: () => void;
 }
@@ -414,15 +424,13 @@ export function buildChristmasTree(
   disposables.push(wireGeo, wireMat);
 
   const bulbCount = 192;
-  const bulbGeo = new THREE.SphereGeometry(0.032, 8, 8);
-  const fairyGlowMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffd27d,
-    emissive: 0xffa62b,
-    emissiveIntensity: 2.8,
-    roughness: 0.15,
-    metalness: 0.05,
+  const bulbGeo = new THREE.SphereGeometry(0.034, 8, 8);
+  const fairyGlowMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    toneMapped: false,
   });
   const fairyBulbsMesh = new THREE.InstancedMesh(bulbGeo, fairyGlowMaterial, bulbCount);
+  const bulbColor = new THREE.Color();
   const bulbPositions: THREE.Vector3[] = [];
   for (let i = 0; i < bulbCount; i++) {
     const t = i / (bulbCount - 1);
@@ -537,16 +545,19 @@ export function buildChristmasTree(
       christmasEveLit: boolean,
       elapsed: number,
       lightRamp = 1,
+      lightColorTheme: LightColorTheme = 'warm_gold',
     ) => {
       const lm = Math.max(0.08, Math.min(1, lightRamp));
-      const eveBoost = christmasEveLit ? 1.55 : 1.0;
-      const baseEmissive =
+      const eveBoost = christmasEveLit ? 1.45 : 1.0;
+      const baseIntensity =
         preset === 'midnight_starlight'
-          ? 2.85
+          ? 1.55
           : preset === 'christmas_eve_glow'
-            ? 3.2
-            : 2.5;
-      fairyGlowMaterial.emissiveIntensity = baseEmissive * eveBoost * (0.18 + 0.82 * lm);
+            ? 1.85
+            : 1.4;
+      const hdrGain = baseIntensity * eveBoost * (0.28 + 0.72 * lm);
+      const palette = LIGHT_COLOR_PALETTES[lightColorTheme] ?? LIGHT_COLOR_PALETTES.warm_gold;
+
       topperLight.intensity =
         ((christmasEveLit ? 4.6 : 3.1) + Math.sin(elapsed * 2.2) * 0.25) * lm;
       innerStarMat.emissiveIntensity = (christmasEveLit ? 3.1 : 2.35) * (0.22 + 0.78 * lm);
@@ -566,8 +577,15 @@ export function buildChristmasTree(
         dummy.scale.setScalar((christmasEveLit ? wave * 1.18 : wave) * (0.65 + 0.35 * lm));
         dummy.updateMatrix();
         fairyBulbsMesh.setMatrixAt(i, dummy.matrix);
+
+        const hex = palette[i % palette.length];
+        bulbColor.setHex(hex).multiplyScalar(hdrGain * (0.85 + 0.25 * wave));
+        fairyBulbsMesh.setColorAt(i, bulbColor);
       }
       fairyBulbsMesh.instanceMatrix.needsUpdate = true;
+      if (fairyBulbsMesh.instanceColor) {
+        fairyBulbsMesh.instanceColor.needsUpdate = true;
+      }
     },
     dispose: () => {
       disposables.forEach((d) => d.dispose());
