@@ -1,13 +1,15 @@
 import React from 'react';
-import { AlertTriangle, Clock, Lock, Wifi, WifiOff } from 'lucide-react';
+import { AlertTriangle, Clock, Lock, Mic, MicOff, Wifi, WifiOff } from 'lucide-react';
 import { AppMode } from '../../types/christmas';
-import { PeerConnectionState } from '../../services/webrtcService';
+import { PeerConnectionState, VoiceState } from '../../services/webrtcService';
 
 interface ConnectionStatusProps {
   mode: AppMode;
   connectionState: PeerConnectionState;
   partnerName: string | null;
   e2eeFingerprint: string | null;
+  voiceState?: VoiceState;
+  onToggleVoice?: () => void;
   creditsRemaining: number;
   maxCredits: number;
   countdownText: string;
@@ -21,6 +23,8 @@ export const ConnectionStatus: React.FC<ConnectionStatusProps> = ({
   connectionState,
   partnerName,
   e2eeFingerprint,
+  voiceState,
+  onToggleVoice,
   creditsRemaining,
   maxCredits,
   countdownText,
@@ -75,6 +79,35 @@ export const ConnectionStatus: React.FC<ConnectionStatusProps> = ({
             </>
           )}
         </button>
+
+        {isConnected && onToggleVoice && (
+          <button
+            type="button"
+            onClick={onToggleVoice}
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium border transition-colors ${
+              voiceState?.active && !voiceState?.muted
+                ? 'bg-[#A61C24] border-[#E5CA94]/50 text-[#F7F1E5]'
+                : 'bg-[#173828]/80 border-[#D4B475]/35 text-[#E5CA94] hover:text-[#F7F1E5]'
+            }`}
+            title={
+              voiceState?.active
+                ? voiceState.muted
+                  ? 'Microphone muted (click to unmute)'
+                  : 'Voice live (click to mute)'
+                : 'Enable voice chat'
+            }
+            aria-label={voiceState?.active && !voiceState?.muted ? 'Mute microphone' : 'Enable or unmute microphone'}
+          >
+            {voiceState?.active && !voiceState?.muted ? (
+              <Mic className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <MicOff className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">
+              {voiceState?.active ? (voiceState.muted ? 'Muted' : 'Mic Live') : 'Mic'}
+            </span>
+          </button>
+        )}
       </div>
 
       {clockWarningMessage && (

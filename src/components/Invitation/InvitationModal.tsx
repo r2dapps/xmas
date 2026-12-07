@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Check, Copy, Lock, ShieldCheck, X } from 'lucide-react';
-import { PeerConnectionState } from '../../services/webrtcService';
+import { Check, Copy, Lock, Mic, MicOff, Radio, ShieldCheck, X } from 'lucide-react';
+import { PeerConnectionState, VoiceState } from '../../services/webrtcService';
 
 interface InvitationModalProps {
   isOpen: boolean;
@@ -11,6 +11,11 @@ interface InvitationModalProps {
   statusDetail: string | null;
   e2eeFingerprint: string | null;
   partnerName: string | null;
+  roomCode: string | null;
+  voiceState: VoiceState;
+  onHostRoom: (senderName: string) => Promise<string>;
+  onJoinRoom: (code: string, senderName: string) => Promise<void>;
+  onToggleVoice: () => Promise<void>;
   onCreateOffer: (args: {
     senderId: string;
     senderName: string;
@@ -34,6 +39,11 @@ export const InvitationModal: React.FC<InvitationModalProps> = ({
   statusDetail,
   e2eeFingerprint,
   partnerName,
+  roomCode,
+  voiceState,
+  onHostRoom,
+  onJoinRoom,
+  onToggleVoice,
   onCreateOffer,
   onAcceptOffer,
   onAcceptAnswer,
@@ -41,23 +51,49 @@ export const InvitationModal: React.FC<InvitationModalProps> = ({
   onClose,
 }) => {
   const [roleTab, setRoleTab] = useState<'invite' | 'join'>('invite');
+  const [showManualFallback, setShowManualFallback] = useState(false);
+  const [joinCodeInput, setJoinCodeInput] = useState('');
   const [offerCode, setOfferCode] = useState('');
   const [pastedOffer, setPastedOffer] = useState('');
   const [answerCode, setAnswerCode] = useState('');
   const [pastedAnswer, setPastedAnswer] = useState('');
-  const [copiedField, setCopiedField] = useState<'offer' | 'answer' | null>(null);
+  const [copiedField, setCopiedField] = useState<'room' | 'offer' | 'answer' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const copyText = async (text: string, field: 'offer' | 'answer') => {
+  const copyText = async (text: string, field: 'room' | 'offer' | 'answer') => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedField(field);
       window.setTimeout(() => setCopiedField(null), 2000);
     } catch {
       setError('Clipboard access was denied. Please select and copy the code manually.');
+    }
+  };
+
+  const handleHostRoom = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      await onHostRoom(participantName);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to open room.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleJoinRoom = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      await onJoinRoom(joinCodeInput, participantName);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not join room.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -136,17 +172,49 @@ export const InvitationModal: React.FC<InvitationModalProps> = ({
         {connectionState === 'connected' ? (
           <div className="mt-5 space-y-4">
             <div className="rounded-xl bg-[#173828] border border-[#D4B475]/40 p-4 space-y-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#E5CA94]">
-                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                <span>Connected with {partnerName || 'Partner'}</span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#E5CA94]">
+                  <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                  <span>Connected with {partnerName || 'Partner'}</span>
+                </div>
+                {roomCode && (
+                  <span className="text-[11px] font-mono-tabular px-2 py-0.5 rounded bg-[#0B1F15] border border-[#D4B475]/30 text-[#E5CA94]">
+                    Room {roomCode}
+                  </span>
+                )}
               </div>
               {e2eeFingerprint && (
                 <p className="text-xs text-[#CFC4B0] font-mono-tabular">
                   Safety Fingerprint: {e2eeFingerprint}
                 </p>
               )}
+              {voiceState.detail && (
+                <p className="text-xs text-[#CFC4B0]">{voiceState.detail}</p>
+              )}
             </div>
-            <div className="flex gap-3">
+
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => void onToggleVoice()}
+                className={`min-h-[44px] px-4 rounded-lg border text-xs font-semibold inline-flex items-center gap-2 ${
+                  voiceState.active && !voiceState.muted
+                    ? 'bg-[#A61C24] border-[#E5CA94]/50 text-[#F7F1E5]'
+                    : 'bg-[#173828] border-[#D4B475]/45 text-[#F7F1E5]'
+                }`}
+              >
+                {voiceState.active && !voiceState.muted ? (
+                  <>
+                    <Mic className="w-4 h-4" aria-hidden="true" />
+                    <span>Mic Live (Mute)</span>
+                  </>
+                ) : (
+                  <>
+                    <MicOff className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
+                    <span>{voiceState.active ? 'Mic Muted (Unmute)' : 'Enable Voice Chat'}</span>
+                  </>
+                )}
+              </button>
               <button
                 type="button"
                 onClick={onDisconnect}
@@ -168,33 +236,152 @@ export const InvitationModal: React.FC<InvitationModalProps> = ({
             <div className="grid grid-cols-2 gap-2 bg-[#0B1F15] p-1 rounded-xl border border-[#D4B475]/25">
               <button
                 type="button"
-                onClick={() => {
-                  setRoleTab('invite');
-                  setError(null);
-                }}
-                className={`min-h-[42px] rounded-lg text-xs font-medium transition-colors ${
+                onClick={() => setRoleTab('invite')}
+                className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${
                   roleTab === 'invite'
-                    ? 'bg-[#D4B475] text-[#0B1F15] font-semibold'
-                    : 'text-[#CFC4B0]'
+                    ? 'bg-[#D4B475] text-[#0B1F15]'
+                    : 'text-[#CFC4B0] hover:text-[#F7F1E5]'
                 }`}
               >
-                1. Send Invitation
+                Host Room
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setRoleTab('join');
-                  setError(null);
-                }}
-                className={`min-h-[42px] rounded-lg text-xs font-medium transition-colors ${
+                onClick={() => setRoleTab('join')}
+                className={`min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${
                   roleTab === 'join'
-                    ? 'bg-[#D4B475] text-[#0B1F15] font-semibold'
-                    : 'text-[#CFC4B0]'
+                    ? 'bg-[#D4B475] text-[#0B1F15]'
+                    : 'text-[#CFC4B0] hover:text-[#F7F1E5]'
                 }`}
               >
-                2. Paste Invitation
+                Join Room
               </button>
             </div>
+
+            {roleTab === 'invite' ? (
+              <div className="rounded-xl bg-[#0B1F15]/80 border border-[#D4B475]/30 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-[#E5CA94]">Quick 5-Character Room Code</p>
+                    <p className="text-[11px] text-[#CFC4B0]">
+                      Works across different Wi-Fis, hotspots, and same-network Wi-Fi with live voice chat.
+                    </p>
+                  </div>
+                  <Radio className="w-4 h-4 text-[#D4B475] shrink-0" aria-hidden="true" />
+                </div>
+
+                {!roomCode ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleHostRoom()}
+                    disabled={busy}
+                    className="w-full min-h-[44px] rounded-lg bg-[#D4B475] text-[#0B1F15] text-xs font-semibold disabled:opacity-50"
+                  >
+                    {busy ? 'Opening Room...' : 'Create 5-Character Room Code'}
+                  </button>
+                ) : (
+                  <div className="flex items-center justify-between gap-3 rounded-lg bg-[#112A1E] border border-[#D4B475]/40 px-4 py-3">
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-[#CFC4B0]">
+                        Share this code with your partner
+                      </p>
+                      <p className="font-mono-tabular text-2xl font-bold tracking-[0.25em] text-[#E5CA94] mt-0.5">
+                        {roomCode}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void copyText(roomCode, 'room')}
+                      className="min-h-[40px] px-3 rounded-lg border border-[#D4B475]/40 text-xs text-[#E5CA94] inline-flex items-center gap-1.5"
+                    >
+                      {copiedField === 'room' ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-xl bg-[#0B1F15]/80 border border-[#D4B475]/30 p-4 space-y-3">
+                <div>
+                  <p className="text-xs font-semibold text-[#E5CA94]">Enter Partner&apos;s 5-Character Code</p>
+                  <p className="text-[11px] text-[#CFC4B0]">
+                    Connects automatically over different Wi-Fis, mobile hotspots, or local Wi-Fi.
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    maxLength={8}
+                    value={joinCodeInput}
+                    onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                    placeholder="e.g. K7M4P"
+                    className="flex-1 min-h-[44px] rounded-lg bg-[#112A1E] border border-[#D4B475]/35 px-3 font-mono-tabular text-base tracking-[0.2em] text-[#F7F1E5] uppercase focus:outline-none focus:border-[#E5CA94]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleJoinRoom()}
+                    disabled={busy || joinCodeInput.trim().length < 4}
+                    className="min-h-[44px] px-5 rounded-lg bg-[#D4B475] text-[#0B1F15] text-xs font-semibold disabled:opacity-45"
+                  >
+                    {busy ? 'Joining...' : 'Join Room'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setShowManualFallback((v) => !v)}
+                className="text-[11px] text-[#CFC4B0] hover:text-[#E5CA94] underline underline-offset-4"
+              >
+                {showManualFallback
+                  ? 'Hide Manual Offline Pairing Code (NOEL1)'
+                  : 'Use Manual Offline Pairing Code (NOEL1) instead'}
+              </button>
+            </div>
+
+            {showManualFallback && (
+              <div className="space-y-4 pt-3 border-t border-[#D4B475]/15">
+                <div className="grid grid-cols-2 gap-2 bg-[#0B1F15] p-1 rounded-xl border border-[#D4B475]/25">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoleTab('invite');
+                      setError(null);
+                    }}
+                    className={`min-h-[42px] rounded-lg text-xs font-medium transition-colors ${
+                      roleTab === 'invite'
+                        ? 'bg-[#D4B475] text-[#0B1F15] font-semibold'
+                        : 'text-[#CFC4B0]'
+                    }`}
+                  >
+                    1. Send Invitation
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoleTab('join');
+                      setError(null);
+                    }}
+                    className={`min-h-[42px] rounded-lg text-xs font-medium transition-colors ${
+                      roleTab === 'join'
+                        ? 'bg-[#D4B475] text-[#0B1F15] font-semibold'
+                        : 'text-[#CFC4B0]'
+                    }`}
+                  >
+                    2. Paste Invitation
+                  </button>
+                </div>
 
             {roleTab === 'invite' ? (
               <div className="space-y-4">
@@ -324,6 +511,8 @@ export const InvitationModal: React.FC<InvitationModalProps> = ({
                 )}
               </div>
             )}
+              </div>
+            )}
 
             {(error || statusDetail) && (
               <p role="alert" className="text-xs text-[#E5CA94] bg-[#0B1F15] border border-[#D4B475]/40 rounded-lg px-3 py-2">
@@ -333,7 +522,7 @@ export const InvitationModal: React.FC<InvitationModalProps> = ({
 
             <div className="pt-3 border-t border-[#D4B475]/15 flex items-center gap-2 text-[11px] text-[#CFC4B0]/80">
               <Lock className="w-3.5 h-3.5 text-[#D4B475] shrink-0" aria-hidden="true" />
-              <span>Uses public STUN; strict NAT networks may require TURN.</span>
+              <span>Includes free STUN + OpenRelay TURN for cross-Wi-Fi, hotspot, and local Wi-Fi connections.</span>
             </div>
           </div>
         )}

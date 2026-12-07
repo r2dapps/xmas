@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PeerConnectionState, WebRTCService } from '../services/webrtcService';
+import { PeerConnectionState, VoiceState, WebRTCService } from '../services/webrtcService';
 import { decodeSyncMessage, encodeSyncMessage } from '../services/synchronizationService';
 import { SyncMessage } from '../types/christmas';
 
@@ -11,6 +11,12 @@ export function useWebRTC(params: {
   const [statusDetail, setStatusDetail] = useState<string | null>(null);
   const [e2eeFingerprint, setE2eeFingerprint] = useState<string | null>(null);
   const [connectedPartnerName, setConnectedPartnerName] = useState<string | null>(null);
+  const [roomCode, setRoomCode] = useState<string | null>(null);
+  const [voiceState, setVoiceState] = useState<VoiceState>({
+    active: false,
+    muted: true,
+    remoteConnected: false,
+  });
 
   const callbacksRef = useRef(params);
   callbacksRef.current = params;
@@ -31,6 +37,9 @@ export function useWebRTC(params: {
       onChannelClose: () => {
         setConnectionState('disconnected');
       },
+      onVoiceStateChange: (nextVoice) => {
+        setVoiceState(nextVoice);
+      },
       onMessage: async (raw) => {
         const decoded = await decodeSyncMessage(raw, svc.getSharedKey());
         if (decoded) {
@@ -43,6 +52,28 @@ export function useWebRTC(params: {
       svc.disconnect();
       serviceRef.current = null;
     };
+  }, []);
+
+  const hostRoom = useCallback(async (senderName: string) => {
+    if (!serviceRef.current) throw new Error('WebRTC not initialized');
+    const code = await serviceRef.current.hostRoom(senderName);
+    setRoomCode(code);
+    return code;
+  }, []);
+
+  const joinRoom = useCallback(async (code: string, senderName: string) => {
+    if (!serviceRef.current) throw new Error('WebRTC not initialized');
+    setRoomCode(code.trim().toUpperCase());
+    await serviceRef.current.joinRoom(code, senderName);
+  }, []);
+
+  const toggleVoice = useCallback(async () => {
+    if (!serviceRef.current) return;
+    await serviceRef.current.toggleVoice();
+  }, []);
+
+  const stopVoice = useCallback(() => {
+    serviceRef.current?.stopVoice();
   }, []);
 
   const createOffer = useCallback(
@@ -83,7 +114,9 @@ export function useWebRTC(params: {
     serviceRef.current?.disconnect();
     setE2eeFingerprint(null);
     setConnectedPartnerName(null);
+    setRoomCode(null);
     setStatusDetail(null);
+    setVoiceState({ active: false, muted: true, remoteConnected: false });
   }, []);
 
   return {
@@ -91,7 +124,13 @@ export function useWebRTC(params: {
     statusDetail,
     e2eeFingerprint,
     connectedPartnerName,
+    roomCode,
+    voiceState,
     isConnected: connectionState === 'connected',
+    hostRoom,
+    joinRoom,
+    toggleVoice,
+    stopVoice,
     createOffer,
     acceptOffer,
     acceptAnswer,

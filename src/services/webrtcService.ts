@@ -1,3 +1,4 @@
+import Peer, { DataConnection, MediaConnection } from 'peerjs';
 import {
   computeKeyFingerprint,
   deriveSharedE2eeKey,
@@ -17,11 +18,19 @@ export type PeerConnectionState =
   | 'disconnected'
   | 'failed';
 
+export interface VoiceState {
+  active: boolean;
+  muted: boolean;
+  remoteConnected: boolean;
+  detail?: string;
+}
+
 export interface WebRTCServiceCallbacks {
   onStateChange: (state: PeerConnectionState, detail?: string) => void;
   onMessage: (rawJson: string) => void;
   onChannelOpen: (sharedKey: CryptoKey | null, fingerprint: string | null, partnerName: string) => void;
   onChannelClose: () => void;
+  onVoiceStateChange?: (state: VoiceState) => void;
 }
 
 const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
@@ -40,9 +49,24 @@ const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
   },
 ];
 
+const PEER_ID_PREFIX = 'noel-';
+
+function generateRoomCode5(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({ length: 5 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
+}
+
 export class WebRTCService {
   private pc: RTCPeerConnection | null = null;
   private dc: RTCDataChannel | null = null;
+  private peer: Peer | null = null;
+  private peerConn: DataConnection | null = null;
+  private voiceStream: MediaStream | null = null;
+  private activeVoiceCall: MediaConnection | null = null;
+  private voiceAudioEl: HTMLAudioElement | null = null;
+  private isVoiceMuted = true;
+  private remoteVoiceConnected = false;
+  private localSenderName = 'Friend';
   private ecdhPair: CryptoKeyPair | null = null;
   private sharedAesKey: CryptoKey | null = null;
   private keyFingerprint: string | null = null;
@@ -63,7 +87,300 @@ export class WebRTCService {
   }
 
   public isChannelOpen(): boolean {
-    return this.dc?.readyState === 'open';
+    return this.dc?.readyState === 'open' || Boolean(this.peerConn?.open);
+  }
+
+  private emitVoiceState(detail?: string): void {
+    this.callbacks.onVoiceStateChange?.({
+      active: Boolean(this.voiceStream),
+      muted: this.isVoiceMuted,
+      remoteConnected: this.remoteVoiceConnected,
+      detail,
+    });
+  }
+
+  private attachVoiceCall(call: MediaConnection): void {
+    if (!call) return;
+    this.activeVoiceCall = call;
+    call.on('stream', (remoteStream) => {
+      if (!this.voiceAudioEl) {
+        this.voiceAudioEl = document.createElement('audio');
+        this.voiceAudioEl.autoplay = true;
+        this.voiceAudioEl.setAttribute('playsinline', 'true');
+        this.voiceAudioEl.style.display = 'none';
+        document.body.appendChild(this.voiceAudioEl);
+      }
+      this.voiceAudioEl.srcObject = remoteStream;
+      this.voiceAudioEl.play().catch(() => {});
+      this.remoteVoiceConnected = true;
+      this.emitVoiceState('Partner voice connected');
+    });
+    call.on('close', () => {
+      if (this.voiceAudioEl) {
+        this.voiceAudioEl.pause();
+        this.voiceAudioEl.srcObject = null;
+      }
+      if (this.activeVoiceCall === call) {
+        this.activeVoiceCall = null;
+      }
+      this.remoteVoiceConnected = false;
+      this.emitVoiceState();
+    });
+    call.on('error', () => {
+      this.remoteVoiceConnected = false;
+      this.emitVoiceState('Voice call error');
+    });
+  }
+
+  public async toggleVoice(): Promise<void> {
+    if (!this.peerConn?.open || !this.peer) {
+      this.emitVoiceState('Connect via Room Code first to use live voice chat');
+      return;
+    }
+
+    if (!this.voiceStream) {
+      try {
+        this.emitVoiceState('Requesting microphone access...');
+        this.voiceStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+        this.isVoiceMuted = false;
+        this.emitVoiceState('Voice chat connected');
+
+        const track = this.voiceStream.getAudioTracks()[0];
+        if (this.activeVoiceCall?.peerConnection) {
+          const senders = this.activeVoiceCall.peerConnection.getSenders();
+          const audioSender = senders.find((s) => s.track && s.track.kind === 'audio');
+          if (audioSender && track) {
+            await audioSender.replaceTrack(track);
+          } else if (track) {
+            this.activeVoiceCall.peerConnection.addTrack(track, this.voiceStream);
+          }
+        } else if (this.peerConn.peer) {
+          const call = this.peer.call(this.peerConn.peer, this.voiceStream);
+          this.attachVoiceCall(call);
+        }
+      } catch {
+        this.voiceStream = null;
+        this.isVoiceMuted = true;
+        this.emitVoiceState('Microphone permission required for voice');
+      }
+    } else {
+      this.isVoiceMuted = !this.isVoiceMuted;
+      this.voiceStream.getAudioTracks().forEach((t) => {
+        t.enabled = !this.isVoiceMuted;
+      });
+      this.emitVoiceState(this.isVoiceMuted ? 'Microphone muted' : 'Microphone unmuted');
+    }
+  }
+
+  public stopVoice(): void {
+    if (this.voiceStream) {
+      this.voiceStream.getTracks().forEach((t) => t.stop());
+      this.voiceStream = null;
+    }
+    if (this.activeVoiceCall) {
+      try {
+        this.activeVoiceCall.close();
+      } catch {
+        // Ignore
+      }
+      this.activeVoiceCall = null;
+    }
+    if (this.voiceAudioEl) {
+      this.voiceAudioEl.pause();
+      this.voiceAudioEl.srcObject = null;
+      this.voiceAudioEl.remove();
+      this.voiceAudioEl = null;
+    }
+    this.isVoiceMuted = true;
+    this.remoteVoiceConnected = false;
+    this.emitVoiceState();
+  }
+
+  private getPeerOptions() {
+    return {
+      config: {
+        iceServers: DEFAULT_ICE_SERVERS,
+        iceCandidatePoolSize: 10,
+        iceTransportPolicy: 'all' as RTCIceTransportPolicy,
+      },
+    };
+  }
+
+  private attachPeerDataConnection(conn: DataConnection): void {
+    this.peerConn = conn;
+    let opened = false;
+
+    const handleOpen = () => {
+      if (opened) return;
+      opened = true;
+      this.sharedAesKey = null;
+      this.keyFingerprint = null;
+      try {
+        conn.send(JSON.stringify({ __noelHello: true, senderName: this.localSenderName }));
+      } catch {
+        // Ignore
+      }
+      this.callbacks.onStateChange('connected');
+      this.callbacks.onChannelOpen(null, null, this.partnerName);
+    };
+
+    if (conn.open) {
+      handleOpen();
+    } else {
+      conn.on('open', handleOpen);
+    }
+
+    conn.on('data', (data) => {
+      if (typeof data !== 'string') return;
+      try {
+        const maybeHello = JSON.parse(data) as { __noelHello?: boolean; senderName?: string };
+        if (maybeHello.__noelHello) {
+          if (maybeHello.senderName) {
+            this.partnerName = maybeHello.senderName;
+            this.callbacks.onChannelOpen(null, null, this.partnerName);
+          }
+          return;
+        }
+      } catch {
+        // Regular sync message
+      }
+      this.callbacks.onMessage(data);
+    });
+
+    conn.on('close', () => {
+      if (this.peerConn === conn) {
+        this.peerConn = null;
+      }
+      this.stopVoice();
+      this.callbacks.onStateChange('disconnected', 'Partner disconnected.');
+      this.callbacks.onChannelClose();
+    });
+
+    conn.on('error', () => {
+      this.callbacks.onStateChange('failed', 'Peer connection error occurred.');
+    });
+  }
+
+  public hostRoom(senderName: string): Promise<string> {
+    this.closeConnectionOnly();
+    this.localSenderName = senderName || 'Host';
+    this.partnerName = 'Partner';
+    this.callbacks.onStateChange('creating_offer');
+
+    return new Promise((resolve, reject) => {
+      const attempt = (triesLeft: number) => {
+        const code = generateRoomCode5();
+        const p = new Peer(`${PEER_ID_PREFIX}${code}`, this.getPeerOptions());
+        this.peer = p;
+
+        let settled = false;
+
+        p.on('open', () => {
+          settled = true;
+          this.callbacks.onStateChange('awaiting_answer');
+          resolve(code);
+        });
+
+        p.on('connection', (conn) => {
+          if (this.peerConn?.open) {
+            conn.close();
+            return;
+          }
+          this.attachPeerDataConnection(conn);
+        });
+
+        p.on('call', (call) => {
+          call.answer(this.voiceStream || new MediaStream());
+          this.attachVoiceCall(call);
+        });
+
+        p.on('disconnected', () => {
+          try {
+            p.reconnect();
+          } catch {
+            // Ignore
+          }
+        });
+
+        p.on('error', (err: { type?: string }) => {
+          if (err?.type === 'unavailable-id' && triesLeft > 0 && !settled) {
+            try {
+              p.destroy();
+            } catch {
+              // Ignore
+            }
+            attempt(triesLeft - 1);
+            return;
+          }
+          const msg = `Connection error: ${err?.type || 'network'}`;
+          this.callbacks.onStateChange('failed', msg);
+          if (!settled) {
+            settled = true;
+            reject(new Error(msg));
+          }
+        });
+      };
+
+      attempt(3);
+    });
+  }
+
+  public joinRoom(roomCode: string, senderName: string): Promise<void> {
+    const cleanCode = roomCode.trim().toUpperCase();
+    if (!cleanCode) {
+      return Promise.reject(new Error('Please enter a 5-character room code.'));
+    }
+
+    this.closeConnectionOnly();
+    this.localSenderName = senderName || 'Guest';
+    this.partnerName = 'Partner';
+    this.callbacks.onStateChange('connecting');
+
+    return new Promise((resolve, reject) => {
+      const p = new Peer(this.getPeerOptions());
+      this.peer = p;
+      let settled = false;
+
+      p.on('open', () => {
+        const conn = p.connect(`${PEER_ID_PREFIX}${cleanCode}`, { reliable: true });
+        this.attachPeerDataConnection(conn);
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
+      });
+
+      p.on('call', (call) => {
+        call.answer(this.voiceStream || new MediaStream());
+        this.attachVoiceCall(call);
+      });
+
+      p.on('disconnected', () => {
+        try {
+          p.reconnect();
+        } catch {
+          // Ignore
+        }
+      });
+
+      p.on('error', (err: { type?: string }) => {
+        const msg =
+          err?.type === 'peer-unavailable'
+            ? `Room ${cleanCode} not found. Ensure your partner is online.`
+            : `Connection error: ${err?.type || 'network'}`;
+        this.callbacks.onStateChange('failed', msg);
+        if (!settled) {
+          settled = true;
+          reject(new Error(msg));
+        }
+      });
+    });
   }
 
   private async ensureEcdhKeys(): Promise<string> {
@@ -256,6 +573,10 @@ export class WebRTCService {
   }
 
   public sendRaw(payload: string): boolean {
+    if (this.peerConn?.open) {
+      this.peerConn.send(payload);
+      return true;
+    }
     if (this.dc && this.dc.readyState === 'open') {
       this.dc.send(payload);
       return true;
@@ -264,6 +585,23 @@ export class WebRTCService {
   }
 
   private closeConnectionOnly(): void {
+    this.stopVoice();
+    if (this.peerConn) {
+      try {
+        this.peerConn.close();
+      } catch {
+        // Ignore
+      }
+      this.peerConn = null;
+    }
+    if (this.peer) {
+      try {
+        this.peer.destroy();
+      } catch {
+        // Ignore
+      }
+      this.peer = null;
+    }
     if (this.dc) {
       try {
         this.dc.close();

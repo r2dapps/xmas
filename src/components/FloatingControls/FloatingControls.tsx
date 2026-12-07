@@ -22,7 +22,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { AppMode, VerseLanguage } from '../../types/christmas';
-import { PeerConnectionState } from '../../services/webrtcService';
+import { PeerConnectionState, VoiceState } from '../../services/webrtcService';
 import { ConnectionStatus } from '../ConnectionStatus/ConnectionStatus';
 
 export interface WhisperVerseData {
@@ -67,6 +67,8 @@ interface FloatingControlsProps {
   connectionState: PeerConnectionState;
   partnerName: string | null;
   e2eeFingerprint: string | null;
+  voiceState?: VoiceState;
+  onToggleVoice?: () => void;
   creditsRemaining: number;
   maxCredits: number;
   countdownText: string;
@@ -111,6 +113,8 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
   connectionState,
   partnerName,
   e2eeFingerprint,
+  voiceState,
+  onToggleVoice,
   creditsRemaining,
   maxCredits,
   countdownText,
@@ -189,6 +193,8 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
             connectionState={connectionState}
             partnerName={partnerName}
             e2eeFingerprint={e2eeFingerprint}
+            voiceState={voiceState}
+            onToggleVoice={onToggleVoice}
             creditsRemaining={creditsRemaining}
             maxCredits={maxCredits}
             countdownText={countdownText}

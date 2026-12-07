@@ -831,6 +831,11 @@ export default function App() {
           statusDetail={webrtc.statusDetail}
           e2eeFingerprint={webrtc.e2eeFingerprint}
           partnerName={webrtc.connectedPartnerName}
+          roomCode={webrtc.roomCode}
+          voiceState={webrtc.voiceState}
+          onHostRoom={webrtc.hostRoom}
+          onJoinRoom={webrtc.joinRoom}
+          onToggleVoice={webrtc.toggleVoice}
           onCreateOffer={webrtc.createOffer}
           onAcceptOffer={webrtc.acceptOffer}
           onAcceptAnswer={webrtc.acceptAnswer}
@@ -988,6 +993,10 @@ export default function App() {
           connectionState={webrtc.connectionState}
           partnerName={webrtc.connectedPartnerName}
           e2eeFingerprint={webrtc.e2eeFingerprint}
+          voiceState={webrtc.voiceState}
+          onToggleVoice={() => {
+            void webrtc.toggleVoice();
+          }}
           creditsRemaining={timer.creditsRemaining}
           maxCredits={timer.maxCredits}
           countdownText={timer.countdownText}
@@ -1136,6 +1145,11 @@ export default function App() {
         statusDetail={webrtc.statusDetail}
         e2eeFingerprint={webrtc.e2eeFingerprint}
         partnerName={webrtc.connectedPartnerName}
+        roomCode={webrtc.roomCode}
+        voiceState={webrtc.voiceState}
+        onHostRoom={webrtc.hostRoom}
+        onJoinRoom={webrtc.joinRoom}
+        onToggleVoice={webrtc.toggleVoice}
         onCreateOffer={webrtc.createOffer}
         onAcceptOffer={webrtc.acceptOffer}
         onAcceptAnswer={webrtc.acceptAnswer}
