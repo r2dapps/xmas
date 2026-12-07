@@ -61,3 +61,12 @@ VITE_BASE_PATH=/xmas/ npm run build
 Pushes to `main` automatically trigger [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), which installs dependencies, builds the static PWA bundle with `VITE_BASE_PATH="/xmas/"`, and deploys `dist/` to GitHub Pages at:
 
 [https://r2dapps.github.io/xmas/](https://r2dapps.github.io/xmas/)
+
+---
+
+## Music & Audio Credits
+
+- **Default Ambience**: Built-in procedural Web Audio Advent chimes, *Silent Night*, *Joy to the World*, and *Jingle Bells*.
+- **Optional Jesus Songs Collection**: Dynamically loaded from `public/Jesus_songs/` via build-time manifest generation (no hardcoded track names; drop `.mp3`, `.wav`, `.ogg`, or `.m4a` files into `public/Jesus_songs/` to add tracks). Selectable in **Settings** without preloading on initial page visit.
+- **Original Worship & Christmas Artists Credited**: Hosanna Ministries, Raj Prakash Paul & Jessy Paul, Giftson Durai, Sharon Sisters, Joshua Shaik, Joshua Gariki, Prabhu Pammi, Akshaya Praveen, Ps. Enosh Kumar, and A.B. Masilamani.
+

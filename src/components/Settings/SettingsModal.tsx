@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, Music, Trash2, Upload, X } from 'lucide-react';
 import {
   AppMode,
@@ -12,7 +12,7 @@ import {
   TreeVariant,
 } from '../../types/christmas';
 import { getCommonTimezones } from '../../utils/timezone';
-import { audioService, CustomTrackInfo } from '../../services/audioService';
+import { audioService, BundledTrackInfo, CustomTrackInfo } from '../../services/audioService';
 import { CameraPreset } from '../ChristmasScene/ChristmasScene';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -64,6 +64,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [activeTrackId, setActiveTrackId] = useState<string | null>(() =>
     audioService.getActiveCustomTrackId(),
   );
+  const [bundledTracks, setBundledTracks] = useState<BundledTrackInfo[]>(() =>
+    audioService.getBundledJesusSongs(),
+  );
+  const [bundledActive, setBundledActive] = useState<boolean>(() => audioService.isBundledMode());
+  const [activeBundledId, setActiveBundledId] = useState<string | null>(() =>
+    audioService.getActiveBundledTrackId(),
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    void audioService.loadBundledJesusSongs().then((list) => {
+      setBundledTracks(list);
+      setBundledActive(audioService.isBundledMode());
+      setActiveBundledId(audioService.getActiveBundledTrackId());
+    });
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -440,6 +456,77 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             )}
           </div>
+
+          {/* Opt-in Jesus Songs Collection (Dynamically loaded from public/Jesus_songs) */}
+          {bundledTracks.length > 0 && (
+            <div className="pt-2 space-y-2.5 rounded-lg bg-[#0B1F15]/80 border border-[#D4B475]/25 px-3 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-medium text-[#E5CA94]">
+                    Jesus Songs Collection ({bundledTracks.length} Tracks)
+                  </p>
+                  <p className="text-[11px] text-[#CFC4B0]">
+                    {bundledActive
+                      ? 'Playing from Jesus Songs folder'
+                      : 'Optional · Built-in procedural carols remain default'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (bundledActive) {
+                      audioService.disableBundledJesusSongs();
+                      setBundledActive(false);
+                    } else {
+                      void audioService.enableBundledJesusSongs().then(() => {
+                        setBundledActive(true);
+                        setActiveBundledId(audioService.getActiveBundledTrackId());
+                        onUpdateSettings({ soundMuted: false });
+                      });
+                    }
+                  }}
+                  className={`min-h-[36px] px-3 rounded-lg border text-xs font-medium transition-colors ${
+                    bundledActive
+                      ? 'bg-[#A61C24] border-[#E5CA94]/50 text-[#F7F1E5]'
+                      : 'bg-[#173828] border-[#D4B475]/45 text-[#F7F1E5]'
+                  }`}
+                >
+                  {bundledActive ? 'Use Default Carols' : 'Play Jesus Songs'}
+                </button>
+              </div>
+
+              {bundledActive && (
+                <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
+                  {bundledTracks.map((track) => {
+                    const isCurrent = track.id === activeBundledId;
+                    return (
+                      <button
+                        key={track.id}
+                        type="button"
+                        onClick={() => {
+                          void audioService.enableBundledJesusSongs(track.id).then(() => {
+                            setActiveBundledId(track.id);
+                            onUpdateSettings({ soundMuted: false });
+                          });
+                        }}
+                        className={`w-full text-left truncate rounded-md px-2.5 py-1.5 text-xs border ${
+                          isCurrent
+                            ? 'bg-[#173828] border-[#D4B475]/55 text-[#E5CA94]'
+                            : 'bg-[#0B1F15]/60 border-[#D4B475]/15 text-[#CFC4B0] hover:text-[#F7F1E5]'
+                        }`}
+                      >
+                        {track.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <p className="text-[10px] leading-relaxed text-[#CFC4B0]/75">
+                Credits: Worship &amp; Christmas tracks by Hosanna Ministries, Raj Prakash Paul &amp; Jessy Paul, Giftson Durai, Sharon Sisters, Joshua Shaik, Joshua Gariki, Prabhu Pammi, Akshaya Praveen, Ps. Enosh Kumar, and A.B. Masilamani.
+              </p>
+            </div>
+          )}
         </section>
 
         {/* Time Zone & Shared Credit Interval */}

@@ -7,6 +7,28 @@ import { defineConfig } from 'vite';
 
 const rootDir = import.meta.dirname;
 
+function formatSongTitle(filename: string): string {
+  const cleaned = filename
+    .replace(/\.(mp3|wav|ogg|m4a|aac)$/i, '')
+    .replace(/-\d+-ytshorts\.savetube\.me$/i, '')
+    .replace(/[-_]+/g, ' ')
+    .trim();
+  return cleaned.replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function buildJesusSongsManifest(songsDir: string, base: string) {
+  if (!fs.existsSync(songsDir)) return [];
+  return fs
+    .readdirSync(songsDir)
+    .filter((file) => /\.(mp3|wav|ogg|m4a|aac)$/i.test(file))
+    .sort((a, b) => a.localeCompare(b))
+    .map((file, idx) => ({
+      id: `jesus_${idx}`,
+      name: formatSongTitle(file),
+      url: `${base}Jesus_songs/${encodeURIComponent(file)}`,
+    }));
+}
+
 export default defineConfig(() => {
   const base = process.env.VITE_BASE_PATH || '/';
   const normalizedBase = base.endsWith('/') ? base : `${base}/`;
@@ -131,6 +153,34 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      {
+        name: 'jesus-songs-manifest',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            if (req.url && req.url.endsWith('/Jesus_songs/manifest.json')) {
+              const songsDir = path.resolve(rootDir, 'public/Jesus_songs');
+              const tracks = buildJesusSongsManifest(songsDir, normalizedBase);
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify(tracks));
+              return;
+            }
+            next();
+          });
+        },
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const songsDir = path.resolve(rootDir, 'public/Jesus_songs');
+          const distSongsDir = path.resolve(rootDir, 'dist/Jesus_songs');
+          if (fs.existsSync(songsDir)) {
+            fs.mkdirSync(distSongsDir, { recursive: true });
+            const tracks = buildJesusSongsManifest(songsDir, normalizedBase);
+            fs.writeFileSync(
+              path.resolve(distSongsDir, 'manifest.json'),
+              JSON.stringify(tracks, null, 2),
+            );
+          }
+        },
+      },
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',

@@ -165,6 +165,12 @@ export interface CustomTrackInfo {
   name: string;
 }
 
+export interface BundledTrackInfo {
+  id: string;
+  name: string;
+  url: string;
+}
+
 export interface AudioPlaybackState {
   playing: boolean;
   muted: boolean;
@@ -173,6 +179,7 @@ export interface AudioPlaybackState {
   trackName: string;
   hasCustomPlaylist: boolean;
   trackCount: number;
+  source: 'procedural' | 'custom' | 'bundled';
 }
 
 interface StoredAudioTrack {
@@ -214,6 +221,9 @@ class ChristmasAudioService {
   private customAudioEl: HTMLAudioElement | null = null;
   private customTracks: LoadedCustomTrack[] = [];
   private customTrackIndex = 0;
+  private bundledTracks: BundledTrackInfo[] = [];
+  private bundledTrackIndex = 0;
+  private activeSource: 'procedural' | 'custom' | 'bundled' = 'procedural';
   private playbackListeners = new Set<(state: AudioPlaybackState) => void>();
 
   constructor() {
@@ -234,6 +244,61 @@ class ChristmasAudioService {
     return this.customTracks[this.customTrackIndex]?.id ?? null;
   }
 
+  public getBundledJesusSongs(): BundledTrackInfo[] {
+    return this.bundledTracks;
+  }
+
+  public getActiveBundledTrackId(): string | null {
+    return this.bundledTracks[this.bundledTrackIndex]?.id ?? null;
+  }
+
+  public isBundledMode(): boolean {
+    return this.activeSource === 'bundled';
+  }
+
+  public async loadBundledJesusSongs(): Promise<BundledTrackInfo[]> {
+    if (this.bundledTracks.length > 0) return this.bundledTracks;
+    try {
+      const base = import.meta.env.BASE_URL || '/';
+      const resp = await fetch(`${base}Jesus_songs/manifest.json`);
+      if (!resp.ok) return [];
+      const data = (await resp.json()) as BundledTrackInfo[];
+      if (Array.isArray(data)) {
+        this.bundledTracks = data;
+      }
+    } catch {
+      // Ignore missing manifest
+    }
+    return this.bundledTracks;
+  }
+
+  public async enableBundledJesusSongs(trackId?: string): Promise<void> {
+    const list = await this.loadBundledJesusSongs();
+    if (list.length === 0) return;
+    if (trackId) {
+      const idx = list.findIndex((t) => t.id === trackId);
+      if (idx >= 0) this.bundledTrackIndex = idx;
+    }
+    this.stop();
+    this.activeSource = 'bundled';
+    this.muted = false;
+    this.syncActiveTrackSrc();
+    this.start();
+    this.emitPlayback();
+  }
+
+  public disableBundledJesusSongs(): void {
+    this.stop();
+    this.activeSource = this.customTracks.length > 0 ? 'custom' : 'procedural';
+    if (this.activeSource === 'custom') {
+      this.syncActiveTrackSrc();
+    }
+    if (!this.muted) {
+      this.start();
+    }
+    this.emitPlayback();
+  }
+
   private emitPlayback(): void {
     const state = this.getPlaybackState();
     this.playbackListeners.forEach((cb) => cb(state));
@@ -248,34 +313,53 @@ class ChristmasAudioService {
   }
 
   public getPlaybackState(): AudioPlaybackState {
-    const hasCustom = this.customTracks.length > 0;
+    const isAudioFile =
+      (this.activeSource === 'bundled' && this.bundledTracks.length > 0) ||
+      (this.activeSource === 'custom' && this.customTracks.length > 0);
     const el = this.customAudioEl;
+    const trackName =
+      this.activeSource === 'bundled' && this.bundledTracks.length > 0
+        ? this.bundledTracks[this.bundledTrackIndex]?.name ?? 'Jesus Song'
+        : this.activeSource === 'custom' && this.customTracks.length > 0
+          ? this.customTracks[this.customTrackIndex]?.name ?? 'Custom Track'
+          : this.getCurrentSelection().title;
     return {
       playing: this.isPlaying && !this.muted,
       muted: this.muted,
-      currentTime: hasCustom && el ? el.currentTime || 0 : 0,
-      duration: hasCustom && el && Number.isFinite(el.duration) ? el.duration : 0,
-      trackName: hasCustom
-        ? this.customTracks[this.customTrackIndex]?.name ?? 'Custom Track'
-        : this.getCurrentSelection().title,
-      hasCustomPlaylist: hasCustom,
-      trackCount: this.customTracks.length,
+      currentTime: isAudioFile && el ? el.currentTime || 0 : 0,
+      duration: isAudioFile && el && Number.isFinite(el.duration) ? el.duration : 0,
+      trackName,
+      hasCustomPlaylist: isAudioFile,
+      trackCount:
+        this.activeSource === 'bundled'
+          ? this.bundledTracks.length
+          : this.customTracks.length,
+      source: this.activeSource,
     };
   }
 
   public seek(seconds: number): void {
-    if (!this.customAudioEl || this.customTracks.length === 0) return;
+    if (!this.customAudioEl || this.activeSource === 'procedural') return;
     const dur = Number.isFinite(this.customAudioEl.duration) ? this.customAudioEl.duration : 0;
     this.customAudioEl.currentTime = Math.max(0, Math.min(dur || seconds, seconds));
     this.emitPlayback();
   }
 
   public nextTrack(): void {
-    if (this.customTracks.length > 0) {
+    if (this.activeSource === 'bundled' && this.bundledTracks.length > 0) {
+      this.stop();
+      this.bundledTrackIndex = (this.bundledTrackIndex + 1) % this.bundledTracks.length;
+      this.syncActiveTrackSrc();
+      this.muted = false;
+      this.start();
+      this.emitPlayback();
+      return;
+    }
+    if (this.activeSource === 'custom' && this.customTracks.length > 0) {
+      this.stop();
       this.customTrackIndex = (this.customTrackIndex + 1) % this.customTracks.length;
       this.syncActiveTrackSrc();
       this.muted = false;
-      this.isPlaying = false;
       this.start();
       this.emitPlayback();
       return;
@@ -289,12 +373,22 @@ class ChristmasAudioService {
   }
 
   public prevTrack(): void {
-    if (this.customTracks.length > 0) {
+    if (this.activeSource === 'bundled' && this.bundledTracks.length > 0) {
+      this.stop();
+      this.bundledTrackIndex =
+        (this.bundledTrackIndex - 1 + this.bundledTracks.length) % this.bundledTracks.length;
+      this.syncActiveTrackSrc();
+      this.muted = false;
+      this.start();
+      this.emitPlayback();
+      return;
+    }
+    if (this.activeSource === 'custom' && this.customTracks.length > 0) {
+      this.stop();
       this.customTrackIndex =
         (this.customTrackIndex - 1 + this.customTracks.length) % this.customTracks.length;
       this.syncActiveTrackSrc();
       this.muted = false;
-      this.isPlaying = false;
       this.start();
       this.emitPlayback();
       return;
@@ -315,13 +409,17 @@ class ChristmasAudioService {
       this.customAudioEl.addEventListener('play', () => this.emitPlayback());
       this.customAudioEl.addEventListener('pause', () => this.emitPlayback());
       this.customAudioEl.onended = () => {
-        if (this.customTracks.length === 0) return;
-        this.customTrackIndex = (this.customTrackIndex + 1) % this.customTracks.length;
-        const next = this.customTracks[this.customTrackIndex];
-        if (next && this.customAudioEl) {
-          this.customAudioEl.src = next.url;
-          this.customAudioEl.volume = this.muted ? 0 : this.volume;
-          this.customAudioEl.play().catch(() => undefined);
+        if (this.activeSource === 'bundled' && this.bundledTracks.length > 0) {
+          this.bundledTrackIndex = (this.bundledTrackIndex + 1) % this.bundledTracks.length;
+          this.syncActiveTrackSrc();
+          this.customAudioEl?.play().catch(() => undefined);
+          this.emitPlayback();
+          return;
+        }
+        if (this.activeSource === 'custom' && this.customTracks.length > 0) {
+          this.customTrackIndex = (this.customTrackIndex + 1) % this.customTracks.length;
+          this.syncActiveTrackSrc();
+          this.customAudioEl?.play().catch(() => undefined);
           this.emitPlayback();
         }
       };
@@ -330,14 +428,23 @@ class ChristmasAudioService {
   }
 
   private syncActiveTrackSrc(): void {
-    if (this.customTracks.length === 0) return;
-    if (this.customTrackIndex >= this.customTracks.length) {
-      this.customTrackIndex = 0;
-    }
-    const active = this.customTracks[this.customTrackIndex];
+    const list =
+      this.activeSource === 'bundled'
+        ? this.bundledTracks
+        : this.activeSource === 'custom'
+          ? this.customTracks
+          : [];
+    if (list.length === 0) return;
+
+    const index =
+      this.activeSource === 'bundled'
+        ? (this.bundledTrackIndex = this.bundledTrackIndex % list.length)
+        : (this.customTrackIndex = this.customTrackIndex % list.length);
+    const active = list[index];
     const el = this.ensureAudioEl();
-    el.loop = this.customTracks.length === 1;
-    if (el.src !== active.url) {
+    el.loop = list.length === 1;
+    const resolved = new URL(active.url, window.location.href).href;
+    if (el.src !== resolved) {
       el.src = active.url;
     }
     el.volume = this.muted ? 0 : this.volume;
@@ -361,7 +468,8 @@ class ChristmasAudioService {
           name: r.name,
           url: URL.createObjectURL(r.blob),
         }));
-      if (this.customTracks.length > 0) {
+      if (this.customTracks.length > 0 && this.activeSource !== 'bundled') {
+        this.activeSource = 'custom';
         this.customTrackIndex = 0;
         this.syncActiveTrackSrc();
       }
@@ -404,8 +512,9 @@ class ChristmasAudioService {
     const prevCount = this.customTracks.length;
     this.customTracks.push(...added);
     this.customTrackIndex = prevCount;
-    this.syncActiveTrackSrc();
     this.stop();
+    this.activeSource = 'custom';
+    this.syncActiveTrackSrc();
     this.muted = false;
     this.start();
     return this.getCustomTracks();
@@ -414,10 +523,11 @@ class ChristmasAudioService {
   public playCustomTrackById(id: string): void {
     const idx = this.customTracks.findIndex((t) => t.id === id);
     if (idx < 0) return;
+    this.stop();
+    this.activeSource = 'custom';
     this.customTrackIndex = idx;
     this.syncActiveTrackSrc();
     this.muted = false;
-    this.isPlaying = false;
     this.start();
   }
 
@@ -546,11 +656,22 @@ class ChristmasAudioService {
   }
 
   public start(): void {
-    if (this.customTracks.length > 0) {
+    if (
+      (this.activeSource === 'bundled' && this.bundledTracks.length > 0) ||
+      (this.activeSource === 'custom' && this.customTracks.length > 0)
+    ) {
+      if (this.loopTimer !== null) {
+        window.clearTimeout(this.loopTimer);
+        this.loopTimer = null;
+      }
       this.isPlaying = true;
       this.syncActiveTrackSrc();
       this.customAudioEl?.play().catch(() => undefined);
+      this.emitPlayback();
       return;
+    }
+    if (this.customAudioEl) {
+      this.customAudioEl.pause();
     }
     if (this.isPlaying) return;
     const ctx = this.ensureContext();
@@ -558,6 +679,7 @@ class ChristmasAudioService {
 
     this.isPlaying = true;
     this.scheduleNextPhrase();
+    this.emitPlayback();
   }
 
   public stop(): void {
