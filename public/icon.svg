@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="sky" cx="50%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#1A422E"/>
+      <stop offset="60%" stop-color="#0B1F15"/>
+      <stop offset="100%" stop-color="#05100A"/>
+    </radialGradient>
+    <radialGradient id="starGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFF5D6" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#D4B475" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#D4B475" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#sky)"/>
+  <circle cx="256" cy="256" r="218" fill="none" stroke="#D4B475" stroke-width="2.5" stroke-opacity="0.32"/>
+  <circle cx="256" cy="120" r="88" fill="url(#starGlow)"/>
+
+  <!-- Snowflakes -->
+  <circle cx="122" cy="146" r="4" fill="#F7F1E5" fill-opacity="0.65"/>
+  <circle cx="386" cy="162" r="3.5" fill="#F7F1E5" fill-opacity="0.6"/>
+  <circle cx="148" cy="264" r="3" fill="#E5CA94" fill-opacity="0.55"/>
+  <circle cx="368" cy="288" r="4" fill="#F7F1E5" fill-opacity="0.5"/>
+
+  <!-- Bethlehem Star Topper -->
+  <path d="M256 76 L268 108 L302 110 L276 130 L285 162 L256 143 L227 162 L236 130 L210 110 L244 108 Z" fill="#E5CA94"/>
+
+  <!-- Evergreen Boughs -->
+  <path d="M256 150 L336 244 L292 244 L360 326 L306 326 L384 406 L128 406 L206 326 L152 326 L220 244 L176 244 Z" fill="#173828" stroke="#D4B475" stroke-width="3.5" stroke-linejoin="round"/>
+
+  <!-- Gold Ribbon Garland -->
+  <path d="M214 236 Q256 260 296 242" fill="none" stroke="#E5CA94" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M180 314 Q256 344 330 318" fill="none" stroke="#E5CA94" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M150 384 Q256 418 360 386" fill="none" stroke="#E5CA94" stroke-width="4.5" stroke-linecap="round"/>
+
+  <!-- Trunk & Gift Boxes -->
+  <rect x="239" y="406" width="34" height="32" rx="4" fill="#8C6B3F"/>
+  <rect x="176" y="394" width="38" height="34" rx="5" fill="#A61C24" stroke="#E5CA94" stroke-width="2"/>
+  <line x1="195" y1="394" x2="195" y2="428" stroke="#E5CA94" stroke-width="3"/>
+  <rect x="300" y="398" width="36" height="30" rx="5" fill="#D4B475" stroke="#F7F1E5" stroke-width="2"/>
+  <line x1="318" y1="398" x2="318" y2="428" stroke="#A61C24" stroke-width="3"/>
+
+  <!-- Crimson & Pearl Ornaments -->
+  <circle cx="242" cy="218" r="11" fill="#A61C24" stroke="#E5CA94" stroke-width="2"/>
+  <circle cx="284" cy="272" r="12" fill="#E5CA94"/>
+  <circle cx="212" cy="306" r="11" fill="#A61C24" stroke="#E5CA94" stroke-width="2"/>
+  <circle cx="298" cy="356" r="13" fill="#A61C24" stroke="#F7F1E5" stroke-width="2"/>
+  <circle cx="196" cy="364" r="10" fill="#F7F1E5"/>
+</svg>

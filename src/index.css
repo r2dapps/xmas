@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+
+@layer base {
+  :root {
+    --forest-deep: #0B1F15;
+    --forest-mid: #112A1E;
+    --forest-surface: #173828;
+    --gold-primary: #D4B475;
+    --gold-bright: #E5CA94;
+    --gold-muted: #9E834E;
+    --ivory-primary: #F7F1E5;
+    --ivory-muted: #CFC4B0;
+    --crimson-santa: #A61C24;
+    --crimson-bright: #C4242E;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #0B1F15;
+    color: #F7F1E5;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+}
+
+.font-display {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+}
+
+.font-telugu {
+  font-family: 'Noto Sans Telugu', 'Plus Jakarta Sans', sans-serif;
+}
+
+.font-mono-tabular {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom minimal scrollbars in Forest Green & Champagne Gold */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(11, 31, 21, 0.6);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(212, 180, 117, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(212, 180, 117, 0.6);
+}

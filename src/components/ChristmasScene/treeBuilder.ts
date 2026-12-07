@@ -1,0 +1,576 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LightingPreset, TreeVariant } from '../../types/christmas';
+import { computeBoughTransforms } from '../../utils/treeGeometryMath';
+
+export interface BuiltTreeHandles {
+  root: THREE.Group;
+  boughRaycastProxy: THREE.Mesh;
+  topperGroup: THREE.Group;
+  topperLight: THREE.PointLight;
+  fairyBulbsMesh: THREE.InstancedMesh;
+  fairyGlowMaterial: THREE.MeshStandardMaterial;
+  foliageMaterial: THREE.MeshStandardMaterial;
+  foliageMesh: THREE.InstancedMesh;
+  garlandWire: THREE.Mesh;
+  updateVariant: (variant: TreeVariant) => void;
+  updateLighting: (
+    preset: LightingPreset,
+    christmasEveLit: boolean,
+    elapsed: number,
+    lightRamp?: number,
+  ) => void;
+  dispose: () => void;
+}
+
+function createCanvasBarkTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#3b2618';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 420; i++) {
+    const x = (i * 53) % 256;
+    const y = (i * 97) % 256;
+    const h = 16 + (i % 34);
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(22, 13, 8, 0.45)' : 'rgba(92, 62, 42, 0.32)';
+    ctx.fillRect(x, y, 3 + (i % 4), h);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 4);
+  return tex;
+}
+
+function createTreeSkirtTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#ede3cf';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Outer Santa crimson velvet trim ring + champagne gold embroidery
+  ctx.strokeStyle = '#9e1b24';
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.arc(256, 256, 238, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#c5a263';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(256, 256, 224, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = 2;
+  ctx.setLineDash([10, 8]);
+  ctx.beginPath();
+  ctx.arc(256, 256, 206, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Subtle woven linen grain
+  ctx.fillStyle = 'rgba(160, 140, 110, 0.08)';
+  for (let y = 0; y < 512; y += 4) {
+    ctx.fillRect(0, y, 512, 1);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createRadialShadowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 128);
+  grad.addColorStop(0, 'rgba(4, 10, 7, 0.72)');
+  grad.addColorStop(0.55, 'rgba(4, 10, 7, 0.28)');
+  grad.addColorStop(1, 'rgba(4, 10, 7, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createNeedleTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, 128);
+  baseGrad.addColorStop(0, '#a6bea8');
+  baseGrad.addColorStop(0.55, '#dce8dd');
+  baseGrad.addColorStop(1, '#ffffff');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 320; i++) {
+    const x = (i * 37) % 128;
+    const y = (i * 61) % 128;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(250, 253, 250, 0.72)' : 'rgba(130, 168, 140, 0.45)';
+    ctx.fillRect(x, y, 2, 10);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function createFivePointStarGeometry(outerR: number, innerR: number, depth: number): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  const points = 5;
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = (i * Math.PI) / points + Math.PI / 2;
+    const x = Math.cos(angle) * r;
+    const y = Math.sin(angle) * r;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.035,
+    bevelSize: 0.025,
+    bevelSegments: 2,
+  });
+  geo.center();
+  return geo;
+}
+
+function createStarRayTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.translate(64, 64);
+  for (let k = 0; k < 4; k++) {
+    ctx.save();
+    ctx.rotate((k * Math.PI) / 4);
+    const len = k % 2 ? 36 : 60;
+    const grad = ctx.createLinearGradient(-len, 0, len, 0);
+    grad.addColorStop(0, 'rgba(255, 210, 122, 0)');
+    grad.addColorStop(0.5, 'rgba(255, 244, 200, 0.95)');
+    grad.addColorStop(1, 'rgba(255, 210, 122, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(-len, 0);
+    ctx.lineTo(0, -2.6);
+    ctx.lineTo(len, 0);
+    ctx.lineTo(0, 2.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  const core = ctx.createRadialGradient(0, 0, 0, 0, 0, 24);
+  core.addColorStop(0, 'rgba(255, 250, 224, 0.92)');
+  core.addColorStop(0.4, 'rgba(255, 218, 130, 0.42)');
+  core.addColorStop(1, 'rgba(255, 210, 120, 0)');
+  ctx.fillStyle = core;
+  ctx.fillRect(-64, -64, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const VARIANT_PALETTES: Record<TreeVariant, { base: number; tip: number; roughness: number }> = {
+  nordic_spruce: { base: 0x0b2a19, tip: 0x1d4d32, roughness: 0.72 },
+  alpine_fir: { base: 0x082317, tip: 0x174431, roughness: 0.68 },
+  frosted_cedar: { base: 0x143c2c, tip: 0x92aba0, roughness: 0.58 },
+};
+
+export function buildChristmasTree(
+  initialVariant: TreeVariant,
+  maxAnisotropy: number,
+): BuiltTreeHandles {
+  const root = new THREE.Group();
+  const disposables: Array<{ dispose: () => void }> = [];
+
+  // 1. Soft contact shadow disc at ground level (y = 0.015)
+  const shadowTex = createRadialShadowTexture();
+  disposables.push(shadowTex);
+  const contactShadowGeo = new THREE.CircleGeometry(3.35, 48);
+  const contactShadowMat = new THREE.MeshBasicMaterial({
+    map: shadowTex,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.7,
+  });
+  const contactShadow = new THREE.Mesh(contactShadowGeo, contactShadowMat);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.015;
+  root.add(contactShadow);
+  disposables.push(contactShadowGeo, contactShadowMat);
+
+  // 2. Plush Ivory & Santa Crimson Embroidered Tree Skirt
+  const skirtTex = createTreeSkirtTexture();
+  skirtTex.anisotropy = maxAnisotropy;
+  disposables.push(skirtTex);
+  const skirtGeo = new THREE.ConeGeometry(2.26, 0.14, 48, 1, false);
+  const skirtMat = new THREE.MeshStandardMaterial({
+    map: skirtTex,
+    color: 0xffffff,
+    roughness: 0.85,
+    metalness: 0.04,
+  });
+  const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
+  skirtMesh.position.y = 0.07;
+  skirtMesh.receiveShadow = true;
+  root.add(skirtMesh);
+  disposables.push(skirtGeo, skirtMat);
+
+  // 3. Brass Tree Stand Collar + Bark Trunk
+  const standGeo = new THREE.CylinderGeometry(0.32, 0.44, 0.24, 24);
+  const standMat = new THREE.MeshStandardMaterial({
+    color: 0xc29e56,
+    metalness: 0.88,
+    roughness: 0.24,
+  });
+  const standMesh = new THREE.Mesh(standGeo, standMat);
+  standMesh.position.y = 0.22;
+  standMesh.castShadow = true;
+  root.add(standMesh);
+  disposables.push(standGeo, standMat);
+
+  const barkTex = createCanvasBarkTexture();
+  barkTex.anisotropy = maxAnisotropy;
+  disposables.push(barkTex);
+  const trunkGeo = new THREE.CylinderGeometry(0.11, 0.27, 4.7, 18);
+  const trunkMat = new THREE.MeshStandardMaterial({
+    map: barkTex,
+    color: 0xffffff,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  const trunkMesh = new THREE.Mesh(trunkGeo, trunkMat);
+  trunkMesh.position.y = 2.45;
+  trunkMesh.castShadow = true;
+  trunkMesh.receiveShadow = true;
+  root.add(trunkMesh);
+  disposables.push(trunkGeo, trunkMat);
+
+  // 4. Sculpted Pine Bough Fronds via InstancedMesh
+  const needleTex = createNeedleTexture();
+  needleTex.anisotropy = maxAnisotropy;
+  disposables.push(needleTex);
+
+  const frondSpecs = [
+    { rx: 0, ry: 0, rz: 0, sx: 0.96, sy: 1.02, sz: 0.44, tx: 0, ty: 0.54, tz: 0 },
+    { rx: 0.08, ry: 0.36, rz: -0.14, sx: 0.65, sy: 0.84, sz: 0.36, tx: -0.17, ty: 0.48, tz: 0.03 },
+    { rx: 0.08, ry: -0.36, rz: 0.14, sx: 0.65, sy: 0.84, sz: 0.36, tx: 0.17, ty: 0.48, tz: 0.03 },
+    { rx: -0.14, ry: 0.16, rz: 0, sx: 0.58, sy: 0.76, sz: 0.38, tx: 0, ty: 0.46, tz: -0.07 },
+    { rx: 0.16, ry: -0.14, rz: 0, sx: 0.55, sy: 0.7, sz: 0.34, tx: 0, ty: 0.42, tz: 0.07 },
+  ];
+  const frondParts = frondSpecs.map((spec) => {
+    const part = new THREE.ConeGeometry(0.33, 1.08, 6, 2);
+    part.scale(spec.sx, spec.sy, spec.sz);
+    part.translate(spec.tx, spec.ty, spec.tz);
+    part.rotateX(spec.rx);
+    part.rotateY(spec.ry);
+    part.rotateZ(spec.rz);
+    return part;
+  });
+  const mergedBough = mergeGeometries(frondParts, false);
+  frondParts.forEach((p) => p.dispose());
+  const boughGeo = mergedBough ?? new THREE.ConeGeometry(0.38, 1.15, 7, 2);
+  boughGeo.rotateX(Math.PI / 2);
+
+  const foliageMaterial = new THREE.MeshStandardMaterial({
+    map: needleTex,
+    color: 0xffffff,
+    roughness: VARIANT_PALETTES[initialVariant].roughness,
+    metalness: 0.05,
+  });
+
+  const sharedBoughs = computeBoughTransforms();
+  const boughTransforms: {
+    pos: THREE.Vector3;
+    rotY: number;
+    pitch: number;
+    scale: THREE.Vector3;
+    tierFrac: number;
+  }[] = sharedBoughs.map((b) => ({
+    pos: new THREE.Vector3(b.pos.x, b.pos.y, b.pos.z),
+    rotY: b.rotY,
+    pitch: b.pitch,
+    scale: new THREE.Vector3(b.scale.x, b.scale.y, b.scale.z),
+    tierFrac: b.tierFrac,
+  }));
+
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * Math.PI * 2;
+    boughTransforms.push({
+      pos: new THREE.Vector3(Math.cos(a) * 0.04, 5.12, Math.sin(a) * 0.04),
+      rotY: a,
+      pitch: -1.16,
+      scale: new THREE.Vector3(0.42, 0.42, 0.52),
+      tierFrac: 1,
+    });
+  }
+
+  const foliageMesh = new THREE.InstancedMesh(boughGeo, foliageMaterial, boughTransforms.length);
+  foliageMesh.castShadow = true;
+  foliageMesh.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  const baseColor = new THREE.Color();
+  const tipColor = new THREE.Color();
+  const instanceColor = new THREE.Color();
+
+  boughTransforms.forEach((b, idx) => {
+    dummy.position.copy(b.pos);
+    dummy.rotation.set(0, 0, 0);
+    dummy.rotateY(b.rotY);
+    dummy.rotateX(b.pitch);
+    dummy.scale.copy(b.scale);
+    dummy.updateMatrix();
+    foliageMesh.setMatrixAt(idx, dummy.matrix);
+  });
+  foliageMesh.instanceMatrix.needsUpdate = true;
+  foliageMesh.computeBoundingSphere();
+  root.add(foliageMesh);
+  disposables.push(boughGeo, foliageMaterial);
+
+  const applyVariantColors = (variant: TreeVariant) => {
+    const pal = VARIANT_PALETTES[variant];
+    foliageMaterial.roughness = pal.roughness;
+    baseColor.setHex(pal.base);
+    tipColor.setHex(pal.tip);
+    boughTransforms.forEach((b, idx) => {
+      const mix = (((idx * 17) % 100) / 100) * 0.48 + b.tierFrac * 0.42;
+      instanceColor.copy(baseColor).lerp(tipColor, Math.min(1, mix));
+      foliageMesh.setColorAt(idx, instanceColor);
+    });
+    if (foliageMesh.instanceColor) {
+      foliageMesh.instanceColor.needsUpdate = true;
+    }
+  };
+  applyVariantColors(initialVariant);
+
+  // 5. Invisible raycast proxy cone for accurate ornament placement
+  const proxyGeo = new THREE.ConeGeometry(2.04, 4.75, 24);
+  const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
+  const boughRaycastProxy = new THREE.Mesh(proxyGeo, proxyMat);
+  boughRaycastProxy.position.y = 3.1;
+  boughRaycastProxy.userData.isTreeSurface = true;
+  root.add(boughRaycastProxy);
+  disposables.push(proxyGeo, proxyMat);
+
+  // 6. Sweeping Champagne Gold Mesh Ribbon Cascade (inspired by luxury Christmas tree draping)
+  const ribbonPts: THREE.Vector3[] = [];
+  const ribbonTurns = 4.2;
+  for (let i = 0; i <= 96; i++) {
+    const t = i / 96;
+    const y = 1.08 + t * 3.98 + Math.sin(t * Math.PI * 10) * 0.08;
+    const r = Math.max(0.24, 1.72 * (1 - t * 0.86));
+    const theta = t * Math.PI * 2 * ribbonTurns + 0.5;
+    ribbonPts.push(new THREE.Vector3(Math.cos(theta) * r, y, Math.sin(theta) * r));
+  }
+  const ribbonCurve = new THREE.CatmullRomCurve3(ribbonPts);
+  const ribbonGeo = new THREE.TubeGeometry(ribbonCurve, 110, 0.045, 4, false);
+  ribbonGeo.scale(1.0, 0.34, 1.0);
+  const ribbonMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe3c27a,
+    metalness: 0.78,
+    roughness: 0.28,
+    clearcoat: 0.45,
+    emissive: 0x3b270b,
+    emissiveIntensity: 0.35,
+  });
+  const ribbonMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
+  root.add(ribbonMesh);
+  disposables.push(ribbonGeo, ribbonMat);
+
+  // 7. Dense Warm Amber Fairy Light Garland (192 glowing micro-bulbs nested outer & inner)
+  const curvePts: THREE.Vector3[] = [];
+  const turns = 7.5;
+  const samples = 130;
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples;
+    const y = 0.96 + t * 4.32;
+    const r = Math.max(0.2, 1.82 * (1 - t * 0.87)) + Math.sin(t * 28) * 0.05;
+    const theta = t * Math.PI * 2 * turns;
+    curvePts.push(new THREE.Vector3(Math.cos(theta) * r, y, Math.sin(theta) * r));
+  }
+  const garlandCurve = new THREE.CatmullRomCurve3(curvePts);
+  const wireGeo = new THREE.TubeGeometry(garlandCurve, 130, 0.009, 5, false);
+  const wireMat = new THREE.MeshStandardMaterial({
+    color: 0x102418,
+    roughness: 0.75,
+    metalness: 0.15,
+  });
+  const garlandWire = new THREE.Mesh(wireGeo, wireMat);
+  root.add(garlandWire);
+  disposables.push(wireGeo, wireMat);
+
+  const bulbCount = 192;
+  const bulbGeo = new THREE.SphereGeometry(0.032, 8, 8);
+  const fairyGlowMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffd27d,
+    emissive: 0xffa62b,
+    emissiveIntensity: 2.8,
+    roughness: 0.15,
+    metalness: 0.05,
+  });
+  const fairyBulbsMesh = new THREE.InstancedMesh(bulbGeo, fairyGlowMaterial, bulbCount);
+  const bulbPositions: THREE.Vector3[] = [];
+  for (let i = 0; i < bulbCount; i++) {
+    const t = i / (bulbCount - 1);
+    const pt = garlandCurve.getPointAt(t).clone();
+    if (i % 3 === 1) {
+      // Tuck every 3rd micro-bulb slightly deeper inside the boughs for inner tree warmth
+      pt.x *= 0.84;
+      pt.z *= 0.84;
+    }
+    bulbPositions.push(pt);
+    dummy.position.copy(pt);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    fairyBulbsMesh.setMatrixAt(i, dummy.matrix);
+  }
+  fairyBulbsMesh.instanceMatrix.needsUpdate = true;
+  fairyBulbsMesh.computeBoundingSphere();
+  root.add(fairyBulbsMesh);
+  disposables.push(bulbGeo, fairyGlowMaterial);
+
+  // Warm interior tree glow lights so baubles & crimson ornaments reflect candlelight
+  const innerLowerGlow = new THREE.PointLight(0xffb85c, 2.2, 5.2, 1.7);
+  innerLowerGlow.position.set(0.35, 1.85, 0.85);
+  root.add(innerLowerGlow);
+
+  const innerMidGlow = new THREE.PointLight(0xffc978, 1.9, 4.8, 1.7);
+  innerMidGlow.position.set(-0.35, 3.6, 0.7);
+  root.add(innerMidGlow);
+
+  // 8. Radiant Bethlehem Star Topper raised cleanly above the crown needles
+  const topperGroup = new THREE.Group();
+  topperGroup.position.set(0, 6.02, 0);
+
+  const collarGeo = new THREE.CylinderGeometry(0.034, 0.072, 0.48, 16);
+  const goldMat = new THREE.MeshPhysicalMaterial({
+    color: 0xedd08c,
+    metalness: 0.94,
+    roughness: 0.14,
+    clearcoat: 0.7,
+    emissive: 0x6b4b16,
+    emissiveIntensity: 0.35,
+  });
+  const collar = new THREE.Mesh(collarGeo, goldMat);
+  collar.position.y = -0.34;
+  topperGroup.add(collar);
+
+  const outerStarGeo = createFivePointStarGeometry(0.38, 0.16, 0.07);
+  const outerStar = new THREE.Mesh(outerStarGeo, goldMat);
+  topperGroup.add(outerStar);
+
+  // Secondary rotated burst behind main star for depth
+  const burstGeo = createFivePointStarGeometry(0.26, 0.06, 0.04);
+  const burstStar = new THREE.Mesh(burstGeo, goldMat);
+  burstStar.rotation.z = Math.PI / 5;
+  burstStar.position.z = -0.025;
+  topperGroup.add(burstStar);
+
+  const innerStarGeo = createFivePointStarGeometry(0.18, 0.08, 0.095);
+  const innerStarMat = new THREE.MeshStandardMaterial({
+    color: 0xfff8e6,
+    emissive: 0xffd06e,
+    emissiveIntensity: 2.5,
+    roughness: 0.12,
+    metalness: 0.15,
+  });
+  const innerStar = new THREE.Mesh(innerStarGeo, innerStarMat);
+  topperGroup.add(innerStar);
+
+  const topperLight = new THREE.PointLight(0xffdca0, 3.4, 8.8, 1.7);
+  topperLight.position.set(0, 0.05, 0.24);
+  topperGroup.add(topperLight);
+
+  const starRayTex = createStarRayTexture();
+  const starRayMat = new THREE.SpriteMaterial({
+    map: starRayTex,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    transparent: true,
+    opacity: 0.72,
+  });
+  const starRaySprite = new THREE.Sprite(starRayMat);
+  starRaySprite.scale.setScalar(1.55);
+  starRaySprite.position.z = -0.02;
+  topperGroup.add(starRaySprite);
+
+  root.add(topperGroup);
+  disposables.push(
+    collarGeo,
+    outerStarGeo,
+    burstGeo,
+    innerStarGeo,
+    goldMat,
+    innerStarMat,
+    starRayTex,
+    starRayMat,
+  );
+
+  return {
+    root,
+    boughRaycastProxy,
+    topperGroup,
+    topperLight,
+    fairyBulbsMesh,
+    fairyGlowMaterial,
+    foliageMaterial,
+    foliageMesh,
+    garlandWire,
+    updateVariant: applyVariantColors,
+    updateLighting: (
+      preset: LightingPreset,
+      christmasEveLit: boolean,
+      elapsed: number,
+      lightRamp = 1,
+    ) => {
+      const lm = Math.max(0.08, Math.min(1, lightRamp));
+      const eveBoost = christmasEveLit ? 1.55 : 1.0;
+      const baseEmissive =
+        preset === 'midnight_starlight'
+          ? 2.85
+          : preset === 'christmas_eve_glow'
+            ? 3.2
+            : 2.5;
+      fairyGlowMaterial.emissiveIntensity = baseEmissive * eveBoost * (0.18 + 0.82 * lm);
+      topperLight.intensity =
+        ((christmasEveLit ? 4.6 : 3.1) + Math.sin(elapsed * 2.2) * 0.25) * lm;
+      innerStarMat.emissiveIntensity = (christmasEveLit ? 3.1 : 2.35) * (0.22 + 0.78 * lm);
+      innerLowerGlow.intensity = (christmasEveLit ? 3.1 : 2.1) * lm;
+      innerMidGlow.intensity = (christmasEveLit ? 2.6 : 1.8) * lm;
+
+      starRayMat.opacity = (christmasEveLit ? 0.92 : 0.68) * lm;
+      starRayMat.rotation = elapsed * 0.14;
+      starRaySprite.scale.setScalar(
+        (christmasEveLit ? 1.82 : 1.48) + 0.14 * Math.sin(elapsed * 2.1),
+      );
+
+      for (let i = 0; i < bulbCount; i++) {
+        const wave = 0.85 + 0.3 * Math.sin(elapsed * 2.4 + i * 0.85);
+        dummy.position.copy(bulbPositions[i]);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar((christmasEveLit ? wave * 1.18 : wave) * (0.65 + 0.35 * lm));
+        dummy.updateMatrix();
+        fairyBulbsMesh.setMatrixAt(i, dummy.matrix);
+      }
+      fairyBulbsMesh.instanceMatrix.needsUpdate = true;
+    },
+    dispose: () => {
+      disposables.forEach((d) => d.dispose());
+    },
+  };
+}
