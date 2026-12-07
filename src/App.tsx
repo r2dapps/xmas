@@ -264,6 +264,15 @@ export default function App() {
         } else {
           setSettings(loadedSettings);
           setMode(loadedSettings.preferredMode);
+          if (!authRecord) {
+            await loadAllVaults(null, loadedSettings.participantName);
+            if (!active) return;
+            setUnlocked(true);
+            const autostart = new URLSearchParams(window.location.search).get('autostart') === '1';
+            if (loadedSettings.hasCompletedIntro || autostart) {
+              setEnteredScene(true);
+            }
+          }
         }
       } finally {
         if (active) setBooting(false);
