@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Church,
   Compass,
+  Disc3,
   Flame,
   HeartHandshake,
   Lock,
@@ -16,14 +17,18 @@ import {
   Redo2,
   Settings,
   Share2,
+  SkipBack,
+  SkipForward,
   Snowflake,
   Star,
   Undo2,
   Users,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { AppMode, VerseLanguage } from '../../types/christmas';
+import { AudioPlaybackState, audioService } from '../../services/audioService';
 import { PeerConnectionState, VoiceState } from '../../services/webrtcService';
 import { ConnectionStatus } from '../ConnectionStatus/ConnectionStatus';
 
@@ -128,6 +133,14 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
   const navRef = useRef<HTMLElement | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [playerOpen, setPlayerOpen] = useState(false);
+  const [playback, setPlayback] = useState<AudioPlaybackState>(() =>
+    audioService.getPlaybackState(),
+  );
+
+  useEffect(() => {
+    return audioService.subscribePlayback(setPlayback);
+  }, []);
 
   const syncScrollMetrics = () => {
     const el = navRef.current;
@@ -275,6 +288,89 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
           >
             Cancel
           </button>
+        </div>
+      )}
+
+      {/* Compact Mini Music Player Popover above Speaker Icon */}
+      {playerOpen && !dockCollapsed && (
+        <div
+          className="fixed bottom-16 right-3 sm:right-6 z-30 w-64 rounded-2xl bg-[#0B1F15]/95 border border-[#D4B475]/45 p-3 shadow-2xl text-[#F7F1E5] space-y-2"
+          role="region"
+          aria-label="Music player"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Disc3
+                className={`w-5 h-5 text-[#E5CA94] shrink-0 ${
+                  !soundMuted && playback.playing ? 'animate-spin' : ''
+                }`}
+                style={{ animationDuration: '3s' }}
+                aria-hidden="true"
+              />
+              <span className="text-[11px] font-medium truncate text-[#F7F1E5]">
+                {playback.trackName}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPlayerOpen(false)}
+              aria-label="Close mini player"
+              className="text-[#CFC4B0] hover:text-[#F7F1E5] p-0.5 shrink-0"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <input
+            type="range"
+            min={0}
+            max={playback.hasCustomPlaylist && playback.duration > 0 ? playback.duration : 100}
+            step={1}
+            value={
+              playback.hasCustomPlaylist && playback.duration > 0 ? playback.currentTime : 0
+            }
+            disabled={!playback.hasCustomPlaylist || playback.duration <= 0}
+            onChange={(e) => audioService.seek(Number(e.target.value))}
+            aria-label="Music timeline"
+            className="w-full h-1.5 accent-[#D4B475] cursor-pointer disabled:opacity-45"
+          />
+
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={() => audioService.prevTrack()}
+              aria-label="Previous track"
+              className="w-8 h-8 rounded-lg bg-[#173828] border border-[#D4B475]/30 flex items-center justify-center text-[#E5CA94] hover:text-[#F7F1E5]"
+            >
+              <SkipBack className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={soundMuted ? 'Unmute music' : 'Mute music'}
+              className="flex-1 h-8 rounded-lg bg-[#A61C24] text-[#F7F1E5] text-[11px] font-semibold flex items-center justify-center gap-1.5"
+            >
+              {soundMuted ? (
+                <>
+                  <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Muted</span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Playing</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => audioService.nextTrack()}
+              aria-label="Next track"
+              className="w-8 h-8 rounded-lg bg-[#173828] border border-[#D4B475]/30 flex items-center justify-center text-[#E5CA94] hover:text-[#F7F1E5]"
+            >
+              <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -545,10 +641,12 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
 
             <button
               type="button"
-              onClick={onToggleMute}
-              className="w-[34px] h-[38px] sm:w-[38px] sm:min-h-[42px] rounded-xl text-[#F7F1E5] hover:bg-[#173828] flex items-center justify-center transition-colors shrink-0"
-              aria-label={soundMuted ? 'Unmute ambience music' : 'Mute ambience music'}
-              title={soundMuted ? 'Unmute' : 'Mute'}
+              onClick={() => setPlayerOpen((v) => !v)}
+              className={`w-[34px] h-[38px] sm:w-[38px] sm:min-h-[42px] rounded-xl text-[#F7F1E5] hover:bg-[#173828] flex items-center justify-center transition-colors shrink-0 ${
+                playerOpen ? 'bg-[#173828] ring-1 ring-[#D4B475]/50' : ''
+              }`}
+              aria-label="Toggle music player"
+              title="Music Player"
             >
               {soundMuted ? (
                 <VolumeX className="w-4 h-4 text-[#CFC4B0]" aria-hidden="true" />

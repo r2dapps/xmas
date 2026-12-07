@@ -165,6 +165,16 @@ export interface CustomTrackInfo {
   name: string;
 }
 
+export interface AudioPlaybackState {
+  playing: boolean;
+  muted: boolean;
+  currentTime: number;
+  duration: number;
+  trackName: string;
+  hasCustomPlaylist: boolean;
+  trackCount: number;
+}
+
 interface StoredAudioTrack {
   id: string;
   name: string;
@@ -204,6 +214,7 @@ class ChristmasAudioService {
   private customAudioEl: HTMLAudioElement | null = null;
   private customTracks: LoadedCustomTrack[] = [];
   private customTrackIndex = 0;
+  private playbackListeners = new Set<(state: AudioPlaybackState) => void>();
 
   constructor() {
     if (typeof window !== 'undefined' && 'indexedDB' in window) {
@@ -223,9 +234,86 @@ class ChristmasAudioService {
     return this.customTracks[this.customTrackIndex]?.id ?? null;
   }
 
+  private emitPlayback(): void {
+    const state = this.getPlaybackState();
+    this.playbackListeners.forEach((cb) => cb(state));
+  }
+
+  public subscribePlayback(listener: (state: AudioPlaybackState) => void): () => void {
+    this.playbackListeners.add(listener);
+    listener(this.getPlaybackState());
+    return () => {
+      this.playbackListeners.delete(listener);
+    };
+  }
+
+  public getPlaybackState(): AudioPlaybackState {
+    const hasCustom = this.customTracks.length > 0;
+    const el = this.customAudioEl;
+    return {
+      playing: this.isPlaying && !this.muted,
+      muted: this.muted,
+      currentTime: hasCustom && el ? el.currentTime || 0 : 0,
+      duration: hasCustom && el && Number.isFinite(el.duration) ? el.duration : 0,
+      trackName: hasCustom
+        ? this.customTracks[this.customTrackIndex]?.name ?? 'Custom Track'
+        : this.getCurrentSelection().title,
+      hasCustomPlaylist: hasCustom,
+      trackCount: this.customTracks.length,
+    };
+  }
+
+  public seek(seconds: number): void {
+    if (!this.customAudioEl || this.customTracks.length === 0) return;
+    const dur = Number.isFinite(this.customAudioEl.duration) ? this.customAudioEl.duration : 0;
+    this.customAudioEl.currentTime = Math.max(0, Math.min(dur || seconds, seconds));
+    this.emitPlayback();
+  }
+
+  public nextTrack(): void {
+    if (this.customTracks.length > 0) {
+      this.customTrackIndex = (this.customTrackIndex + 1) % this.customTracks.length;
+      this.syncActiveTrackSrc();
+      this.muted = false;
+      this.isPlaying = false;
+      this.start();
+      this.emitPlayback();
+      return;
+    }
+    const modes: CarolMode[] = ['auto', 'jingle_bells', 'silent_night', 'joy_to_world', 'advent_harp'];
+    const idx = modes.indexOf(this.carolMode);
+    this.setCarolMode(modes[(idx + 1) % modes.length]);
+    this.muted = false;
+    this.start();
+    this.emitPlayback();
+  }
+
+  public prevTrack(): void {
+    if (this.customTracks.length > 0) {
+      this.customTrackIndex =
+        (this.customTrackIndex - 1 + this.customTracks.length) % this.customTracks.length;
+      this.syncActiveTrackSrc();
+      this.muted = false;
+      this.isPlaying = false;
+      this.start();
+      this.emitPlayback();
+      return;
+    }
+    const modes: CarolMode[] = ['auto', 'jingle_bells', 'silent_night', 'joy_to_world', 'advent_harp'];
+    const idx = modes.indexOf(this.carolMode);
+    this.setCarolMode(modes[(idx - 1 + modes.length) % modes.length]);
+    this.muted = false;
+    this.start();
+    this.emitPlayback();
+  }
+
   private ensureAudioEl(): HTMLAudioElement {
     if (!this.customAudioEl) {
       this.customAudioEl = new Audio();
+      this.customAudioEl.addEventListener('timeupdate', () => this.emitPlayback());
+      this.customAudioEl.addEventListener('loadedmetadata', () => this.emitPlayback());
+      this.customAudioEl.addEventListener('play', () => this.emitPlayback());
+      this.customAudioEl.addEventListener('pause', () => this.emitPlayback());
       this.customAudioEl.onended = () => {
         if (this.customTracks.length === 0) return;
         this.customTrackIndex = (this.customTrackIndex + 1) % this.customTracks.length;
@@ -234,6 +322,7 @@ class ChristmasAudioService {
           this.customAudioEl.src = next.url;
           this.customAudioEl.volume = this.muted ? 0 : this.volume;
           this.customAudioEl.play().catch(() => undefined);
+          this.emitPlayback();
         }
       };
     }
@@ -421,6 +510,7 @@ class ChristmasAudioService {
   public setMuted(muted: boolean): void {
     this.muted = muted;
     this.applyGain();
+    this.emitPlayback();
   }
 
   public setCarolMode(mode: CarolMode): void {
