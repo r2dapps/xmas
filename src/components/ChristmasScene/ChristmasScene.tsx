@@ -13,6 +13,7 @@ import {
   LightColorTheme,
   LightingPreset,
   LightPatternDesign,
+  SkyTheme,
   SnowfallIntensity,
   TreeVariant,
   Vector3Tuple,
@@ -35,6 +36,7 @@ export interface ChristmasSceneProps {
   treeVariant: TreeVariant;
   groundTheme?: GroundTheme;
   lightingPreset: LightingPreset;
+  skyTheme?: SkyTheme;
   lightColorTheme?: LightColorTheme;
   lightAnimation?: LightAnimationMode;
   lightPattern?: LightPatternDesign;
@@ -168,6 +170,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   treeVariant,
   groundTheme = 'christmas_plaza',
   lightingPreset,
+  skyTheme = 'evening_pine',
   lightColorTheme = 'warm_gold',
   lightAnimation = 'twinkle',
   lightPattern = 'spiral',
@@ -194,6 +197,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   const propsRef = useRef({
     treeVariant,
     lightingPreset,
+    skyTheme,
     lightColorTheme,
     lightAnimation,
     lightPattern,
@@ -213,6 +217,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   propsRef.current = {
     treeVariant,
     lightingPreset,
+    skyTheme,
     lightColorTheme,
     lightAnimation,
     lightPattern,
@@ -866,7 +871,13 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
         (propsRef.current.christmasEveLit ? 2.85 : 2.25) *
         lightRamp *
         (0.85 + propsRef.current.bloomStrength * 0.25);
-      skyAtmosphere.update(propsRef.current.lightingPreset, elapsed, lightRamp);
+      skyAtmosphere.update(
+        propsRef.current.lightingPreset,
+        elapsed,
+        lightRamp,
+        propsRef.current.skyTheme,
+        propsRef.current.christmasEveLit,
+      );
       winterVillage.update(elapsed, propsRef.current.christmasEveLit);
       tree.updateLighting(
         propsRef.current.lightingPreset,

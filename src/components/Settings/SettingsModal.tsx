@@ -10,6 +10,7 @@ import {
   LightColorTheme,
   LightingPreset,
   LightPatternDesign,
+  SkyTheme,
   SnowfallIntensity,
   TreeState,
   TreeVariant,
@@ -118,12 +119,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4"
+      className="fixed inset-0 z-30 flex items-end sm:items-stretch justify-center sm:justify-end bg-black/50 sm:bg-black/25 p-0"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-modal-title"
     >
-      <div className="w-full sm:max-w-xl max-h-[88vh] overflow-y-auto bg-[#0F261A] border border-[#D4B475]/40 rounded-t-3xl sm:rounded-2xl px-6 pb-6 pt-0 text-[#F7F1E5] shadow-2xl space-y-6">
+      <div className="w-full sm:max-w-md max-h-[88vh] sm:max-h-full sm:h-full overflow-y-auto bg-[#0F261A]/98 border-t sm:border-t-0 sm:border-l border-[#D4B475]/40 rounded-t-3xl sm:rounded-none sm:rounded-l-2xl px-5 pb-6 pt-0 text-[#F7F1E5] shadow-2xl space-y-5">
         <div className="sticky top-0 z-10 bg-[#0F261A] flex items-center justify-between gap-4 pt-5 pb-4 border-b border-[#D4B475]/20">
           <div>
             <h2 id="settings-modal-title" className="font-display text-2xl font-semibold">
@@ -222,15 +223,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             ))}
           </div>
 
-          {/* Tree Design Visual Previews */}
-          <div className="space-y-1.5 pt-1">
-            <span className="block text-[11px] text-[#CFC4B0]">Christmas Tree Design</span>
-            <div className="grid grid-cols-3 gap-2">
+          {/* Tree Design Visual Previews (5 Designs) */}
+          <div className="rounded-xl bg-[#0B1F15]/60 border border-[#D4B475]/20 p-3 space-y-2">
+            <span className="block text-[11px] font-medium text-[#E5CA94]">Christmas Tree Design</span>
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
               {(
                 [
                   { id: 'nordic_spruce', label: 'Nordic Spruce', base: '#123823', tip: '#24583a' },
-                  { id: 'alpine_fir', label: 'Alpine Fir', base: '#153a30', tip: '#2c6855' },
-                  { id: 'frosted_cedar', label: 'Frosted Cedar', base: '#1c4036', tip: '#7aa097' },
+                  { id: 'alpine_fir', label: 'Blue Spruce', base: '#103542', tip: '#266575' },
+                  { id: 'frosted_cedar', label: 'Frosted Tips', base: '#143c2c', tip: '#d8e6ec' },
+                  { id: 'white_snow', label: 'Ivory Snow', base: '#cbd5dc', tip: '#f4f7f9' },
+                  { id: 'golden_tips', label: 'Golden Tips', base: '#103a24', tip: '#d4b475' },
                 ] as const
               ).map((item) => {
                 const active = tree.variant === item.id;
@@ -239,19 +242,56 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => onUpdateTreeVariant(item.id)}
-                    className={`rounded-xl p-2 border text-center transition-colors flex flex-col items-center gap-1.5 ${
+                    className={`rounded-xl p-2 border text-center transition-colors flex flex-col items-center gap-1 ${
                       active
                         ? 'bg-[#173828] border-[#E5CA94] text-[#E5CA94]'
                         : 'bg-[#0B1F15]/75 border-[#D4B475]/20 text-[#CFC4B0] hover:border-[#D4B475]/50'
                     }`}
                   >
-                    <svg viewBox="0 0 40 44" className="w-8 h-9" aria-hidden="true">
+                    <svg viewBox="0 0 40 44" className="w-7 h-8" aria-hidden="true">
                       <polygon points="20,4 32,20 8,20" fill={item.tip} />
                       <polygon points="20,12 35,30 5,30" fill={item.base} />
                       <polygon points="20,20 38,39 2,39" fill={item.base} />
                       <rect x="17" y="39" width="6" height="4" fill="#6b4426" />
                     </svg>
-                    <span className="text-[11px] font-medium leading-tight">{item.label}</span>
+                    <span className="text-[10px] font-medium leading-tight">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Sky Mood Visual Previews (5 Skies) */}
+          <div className="rounded-xl bg-[#0B1F15]/60 border border-[#D4B475]/20 p-3 space-y-2">
+            <span className="block text-[11px] font-medium text-[#E5CA94]">Night Sky Theme</span>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+              {(
+                [
+                  { id: 'evening_pine', label: 'Evening', top: '#05140c', bot: '#3b2818' },
+                  { id: 'midnight_indigo', label: 'Midnight', top: '#020714', bot: '#1c3f55' },
+                  { id: 'golden_sunset', label: 'Sunset', top: '#161224', bot: '#9b5432' },
+                  { id: 'aurora_borealis', label: 'Aurora', top: '#041418', bot: '#226854' },
+                  { id: 'dawn_rose', label: 'Dawn Rose', top: '#11152b', bot: '#7a4a4c' },
+                ] as { id: SkyTheme; label: string; top: string; bot: string }[]
+              ).map((s) => {
+                const active = (settings.skyTheme ?? 'evening_pine') === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => onUpdateSettings({ skyTheme: s.id })}
+                    className={`rounded-xl p-2 border text-center transition-colors flex flex-col items-center gap-1 ${
+                      active
+                        ? 'bg-[#173828] border-[#E5CA94] text-[#E5CA94]'
+                        : 'bg-[#0B1F15]/75 border-[#D4B475]/20 text-[#CFC4B0] hover:border-[#D4B475]/50'
+                    }`}
+                  >
+                    <span
+                      className="w-full h-5 rounded-md border border-white/20"
+                      style={{ background: `linear-gradient(180deg, ${s.top}, ${s.bot})` }}
+                      aria-hidden="true"
+                    />
+                    <span className="text-[10px] font-medium leading-tight">{s.label}</span>
                   </button>
                 );
               })}
@@ -259,9 +299,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Ground Theme Visual Previews */}
-          <div className="space-y-1.5">
-            <span className="block text-[11px] text-[#CFC4B0]">Christmas Ground Theme</span>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="rounded-xl bg-[#0B1F15]/60 border border-[#D4B475]/20 p-3 space-y-2">
+            <span className="block text-[11px] font-medium text-[#E5CA94]">Christmas Ground Theme</span>
+            <div className="grid grid-cols-2 gap-1.5">
               {(
                 [
                   { id: 'christmas_plaza', label: 'Theme Plaza', snow: '#d9e1dc', path: '#2f3b35' },

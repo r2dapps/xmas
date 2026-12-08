@@ -201,10 +201,15 @@ function createStarRayTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-const VARIANT_PALETTES: Record<TreeVariant, { base: number; tip: number; roughness: number }> = {
+const VARIANT_PALETTES: Record<
+  TreeVariant,
+  { base: number; tip: number; roughness: number; snowMix?: number; goldMix?: number }
+> = {
   nordic_spruce: { base: 0x0b2a19, tip: 0x1d4d32, roughness: 0.72 },
-  alpine_fir: { base: 0x082317, tip: 0x174431, roughness: 0.68 },
-  frosted_cedar: { base: 0x143c2c, tip: 0x92aba0, roughness: 0.58 },
+  alpine_fir: { base: 0x103542, tip: 0x266575, roughness: 0.66, snowMix: 0.12 },
+  frosted_cedar: { base: 0x143c2c, tip: 0x92aba0, roughness: 0.58, snowMix: 0.42 },
+  white_snow: { base: 0xcbd5dc, tip: 0xf4f7f9, roughness: 0.52, snowMix: 0.65 },
+  golden_tips: { base: 0x103a24, tip: 0x265e3b, roughness: 0.62, goldMix: 0.42 },
 };
 
 export function buildChristmasTree(
@@ -263,7 +268,7 @@ export function buildChristmasTree(
   const barkTex = createCanvasBarkTexture();
   barkTex.anisotropy = maxAnisotropy;
   disposables.push(barkTex);
-  const trunkGeo = new THREE.CylinderGeometry(0.08, 0.28, 5.55, 18);
+  const trunkGeo = new THREE.CylinderGeometry(0.08, 0.28, 5.75, 18);
   const trunkMat = new THREE.MeshStandardMaterial({
     map: barkTex,
     color: 0xffffff,
@@ -271,11 +276,33 @@ export function buildChristmasTree(
     metalness: 0.02,
   });
   const trunkMesh = new THREE.Mesh(trunkGeo, trunkMat);
-  trunkMesh.position.y = 2.825;
+  trunkMesh.position.y = 2.95;
   trunkMesh.castShadow = true;
   trunkMesh.receiveShadow = true;
   root.add(trunkMesh);
   disposables.push(trunkGeo, trunkMat);
+
+  // Inner dark evergreen core cone & crown leader (eliminates see-through gaps near top)
+  const innerCoreGeo = new THREE.ConeGeometry(1.18, 4.35, 18);
+  const innerCoreMat = new THREE.MeshStandardMaterial({
+    color: 0x0a2a18,
+    roughness: 0.96,
+    metalness: 0.0,
+  });
+  const innerCoreMesh = new THREE.Mesh(innerCoreGeo, innerCoreMat);
+  innerCoreMesh.position.y = 2.95;
+  root.add(innerCoreMesh);
+
+  const crownLeadGeo = new THREE.ConeGeometry(0.24, 1.05, 10);
+  const crownLeadMat = new THREE.MeshStandardMaterial({
+    color: 0x164a2c,
+    roughness: 0.85,
+    metalness: 0.02,
+  });
+  const crownLeadMesh = new THREE.Mesh(crownLeadGeo, crownLeadMat);
+  crownLeadMesh.position.y = 5.38;
+  root.add(crownLeadMesh);
+  disposables.push(innerCoreGeo, innerCoreMat, crownLeadGeo, crownLeadMat);
 
   // 4. Sculpted Pine Bough Fronds via InstancedMesh
   const needleTex = createNeedleTexture();
@@ -367,13 +394,27 @@ export function buildChristmasTree(
     const shapeMult =
       variant === 'alpine_fir'
         ? { xz: 0.86, y: 1.06 }
-        : variant === 'frosted_cedar'
+        : variant === 'frosted_cedar' || variant === 'white_snow'
           ? { xz: 1.12, y: 0.98 }
-          : { xz: 1.0, y: 1.0 };
+          : variant === 'golden_tips'
+            ? { xz: 1.04, y: 1.03 }
+            : { xz: 1.0, y: 1.0 };
 
     trunkMesh.scale.set(1, shapeMult.y, 1);
-    trunkMesh.position.y = 2.825 * shapeMult.y;
-    topperGroup.position.y = 5.55 * shapeMult.y;
+    trunkMesh.position.y = 2.95 * shapeMult.y;
+    innerCoreMesh.scale.set(shapeMult.xz, shapeMult.y, shapeMult.xz);
+    innerCoreMesh.position.y = 2.95 * shapeMult.y;
+    crownLeadMesh.scale.set(shapeMult.xz, shapeMult.y, shapeMult.xz);
+    crownLeadMesh.position.y = 5.38 * shapeMult.y;
+    innerCoreMat.color.setHex(variant === 'white_snow' ? 0xb5c2ca : 0x0a2a18);
+    crownLeadMat.color.setHex(
+      variant === 'white_snow'
+        ? 0xdce5ea
+        : variant === 'alpine_fir'
+          ? 0x174f5c
+          : 0x164a2c,
+    );
+    topperGroup.position.y = 6.02 * shapeMult.y;
     ribbonMesh.scale.set(shapeMult.xz, shapeMult.y, shapeMult.xz);
     if (variant === 'alpine_fir') {
       ribbonMat.color.setHex(0xdbe8f5);
@@ -381,6 +422,9 @@ export function buildChristmasTree(
     } else if (variant === 'frosted_cedar') {
       ribbonMat.color.setHex(0xb41f2a);
       ribbonMat.emissive.setHex(0x3a080d);
+    } else if (variant === 'white_snow') {
+      ribbonMat.color.setHex(0x9e1b24);
+      ribbonMat.emissive.setHex(0x33070b);
     } else {
       ribbonMat.color.setHex(0xe3c27a);
       ribbonMat.emissive.setHex(0x3b270b);
@@ -395,8 +439,15 @@ export function buildChristmasTree(
       dummy.updateMatrix();
       foliageMesh.setMatrixAt(idx, dummy.matrix);
 
-      const mix = (((idx * 17) % 100) / 100) * 0.48 + b.tierFrac * 0.42;
-      instanceColor.copy(baseColor).lerp(tipColor, Math.min(1, mix));
+      const rand = ((idx * 37) % 100) / 100;
+      if (pal.snowMix && rand < pal.snowMix) {
+        instanceColor.setHex(0xeaf2f6);
+      } else if (pal.goldMix && rand < pal.goldMix) {
+        instanceColor.setHex(0xd4b475);
+      } else {
+        const mix = (((idx * 17) % 100) / 100) * 0.48 + b.tierFrac * 0.42;
+        instanceColor.copy(baseColor).lerp(tipColor, Math.min(1, mix));
+      }
       foliageMesh.setColorAt(idx, instanceColor);
     });
     foliageMesh.instanceMatrix.needsUpdate = true;

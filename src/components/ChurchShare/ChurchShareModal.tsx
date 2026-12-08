@@ -203,6 +203,29 @@ export const ChurchShareModal: React.FC<ChurchShareModalProps> = ({
             </div>
 
             <div>
+              <label htmlFor="church-prayers-input" className="block text-[11px] font-medium text-[#D4B475] mb-1">
+                Congregation Prayer Focus (comma-separated for Sanctuary view)
+              </label>
+              <input
+                id="church-prayers-input"
+                type="text"
+                maxLength={180}
+                value={(config.prayerRequests ?? []).join(', ')}
+                onChange={(e) =>
+                  setConfig({
+                    ...config,
+                    prayerRequests: e.target.value
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  })
+                }
+                placeholder="e.g. Peace for families, Healing, Missions & Outreach"
+                className="w-full min-h-[38px] rounded-lg bg-[#0B1F15] border border-[#D4B475]/30 px-3 text-xs text-[#F7F1E5]"
+              />
+            </div>
+
+            <div>
               <span className="block text-[11px] font-medium text-[#D4B475] mb-1">Language</span>
               <div className="grid grid-cols-3 gap-1.5">
                 {(

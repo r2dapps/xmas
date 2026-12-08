@@ -1,31 +1,33 @@
 import * as THREE from 'three';
-import { LightingPreset } from '../../types/christmas';
+import { LightingPreset, SkyTheme } from '../../types/christmas';
 
 export interface SkyAtmosphereHandles {
   group: THREE.Group;
-  update: (preset: LightingPreset, elapsed: number, lightRamp: number) => void;
+  update: (
+    preset: LightingPreset,
+    elapsed: number,
+    lightRamp: number,
+    skyTheme?: SkyTheme,
+    christmasEveLit?: boolean,
+  ) => void;
   dispose: () => void;
 }
+
+const SKY_THEME_COLORS: Record<SkyTheme, { zenith: number; mid: number; horizon: number }> = {
+  evening_pine: { zenith: 0x05140c, mid: 0x0e251a, horizon: 0x3b2818 },
+  midnight_indigo: { zenith: 0x020714, mid: 0x081a36, horizon: 0x1c3f55 },
+  golden_sunset: { zenith: 0x161224, mid: 0x3b2738, horizon: 0x9b5432 },
+  aurora_borealis: { zenith: 0x041418, mid: 0x0c3430, horizon: 0x226854 },
+  dawn_rose: { zenith: 0x11152b, mid: 0x33243f, horizon: 0x7a4a4c },
+};
 
 const PRESET_SKY_COLORS: Record<
   LightingPreset,
   { zenith: number; mid: number; horizon: number }
 > = {
-  candlelight_evening: {
-    zenith: 0x05140c,
-    mid: 0x0e251a,
-    horizon: 0x3b2818,
-  },
-  midnight_starlight: {
-    zenith: 0x020710,
-    mid: 0x08172b,
-    horizon: 0x1a304d,
-  },
-  christmas_eve_glow: {
-    zenith: 0x08120c,
-    mid: 0x15271a,
-    horizon: 0x5c3417,
-  },
+  candlelight_evening: SKY_THEME_COLORS.evening_pine,
+  midnight_starlight: SKY_THEME_COLORS.midnight_indigo,
+  christmas_eve_glow: { zenith: 0x08120c, mid: 0x15271a, horizon: 0x5c3417 },
 };
 
 function createSoftGlowTexture(): THREE.CanvasTexture {
@@ -171,10 +173,50 @@ export function buildSkyAtmosphere(initialPreset: LightingPreset): SkyAtmosphere
   const targetMid = new THREE.Color();
   const targetHorizon = new THREE.Color();
 
+  // 5. Distant Christmas Eve Starlight Fireworks (Gold, Crimson & Emerald)
+  const fwCount = 72;
+  const fwPos = new Float32Array(fwCount * 3);
+  const fwDirs = new Float32Array(fwCount * 3);
+  const fwColors = new Float32Array(fwCount * 3);
+  const fwPal = [new THREE.Color(0xffe49e), new THREE.Color(0xe63946), new THREE.Color(0x52d69a)];
+  for (let i = 0; i < fwCount; i++) {
+    const theta = ((i * 137.5) % 360) * (Math.PI / 180);
+    const phi = Math.acos(1 - 2 * ((i + 0.5) / fwCount));
+    fwDirs[i * 3] = Math.sin(phi) * Math.cos(theta);
+    fwDirs[i * 3 + 1] = Math.cos(phi);
+    fwDirs[i * 3 + 2] = Math.sin(phi) * Math.sin(theta);
+    const c = fwPal[i % fwPal.length];
+    fwColors[i * 3] = c.r;
+    fwColors[i * 3 + 1] = c.g;
+    fwColors[i * 3 + 2] = c.b;
+  }
+  const fwGeo = new THREE.BufferGeometry();
+  fwGeo.setAttribute('position', new THREE.BufferAttribute(fwPos, 3));
+  fwGeo.setAttribute('color', new THREE.BufferAttribute(fwColors, 3));
+  const fwMat = new THREE.PointsMaterial({
+    map: glowTex,
+    size: 0.9,
+    vertexColors: true,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    fog: false,
+  });
+  const fireworks = new THREE.Points(fwGeo, fwMat);
+  group.add(fireworks);
+  disposables.push(fwGeo, fwMat);
+
   return {
     group,
-    update: (preset: LightingPreset, elapsed: number, lightRamp: number) => {
-      const cfg = PRESET_SKY_COLORS[preset];
+    update: (
+      preset: LightingPreset,
+      elapsed: number,
+      lightRamp: number,
+      skyTheme?: SkyTheme,
+      christmasEveLit = false,
+    ) => {
+      const cfg = skyTheme ? SKY_THEME_COLORS[skyTheme] : PRESET_SKY_COLORS[preset];
       targetZenith.setHex(cfg.zenith);
       targetMid.setHex(cfg.mid);
       targetHorizon.setHex(cfg.horizon);
@@ -184,6 +226,31 @@ export function buildSkyAtmosphere(initialPreset: LightingPreset): SkyAtmosphere
 
       bokehMat.opacity = (0.16 + 0.08 * Math.sin(elapsed * 0.9)) * lightRamp;
       starMat.opacity = 0.65 + 0.18 * Math.sin(elapsed * 0.6);
+
+      // Gentle periodic starlight burst in the rear sky (every 6.5s)
+      const cycle = elapsed % 6.5;
+      const burstIdx = Math.floor(elapsed / 6.5);
+      if (cycle < 2.2) {
+        const cx = ((burstIdx % 3) - 1) * 14;
+        const cy = 12 + (burstIdx % 2) * 3.5;
+        const cz = -26;
+        const p = cycle / 2.2;
+        const ease = 1 - Math.pow(1 - p, 2.5);
+        const radius = ease * (christmasEveLit ? 5.6 : 4.2);
+        const attr = fwGeo.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < fwCount; i++) {
+          attr.setXYZ(
+            i,
+            cx + fwDirs[i * 3] * radius,
+            cy + fwDirs[i * 3 + 1] * radius - p * p * 1.4,
+            cz + fwDirs[i * 3 + 2] * radius,
+          );
+        }
+        attr.needsUpdate = true;
+        fwMat.opacity = (1 - p) * (christmasEveLit ? 0.9 : 0.62);
+      } else {
+        fwMat.opacity = 0;
+      }
     },
     dispose: () => {
       disposables.forEach((d) => d.dispose());

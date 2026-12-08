@@ -205,6 +205,13 @@ export const BibleVerses: React.FC<BibleVersesProps> = ({
               <p className="font-telugu text-xs text-[#CFC4B0] pt-1">{entry.reflectionTe}</p>
             </blockquote>
           )}
+
+          <div className="pt-2 border-t border-[#D4B475]/15 text-[11px] text-[#E5CA94]">
+            <span className="font-semibold">Family &amp; Church Reflection: </span>
+            <span className="text-[#CFC4B0]">
+              Read this promise aloud together, thank God for sending Jesus as {entry.stageTitleEn.split('·')[1]?.trim() || 'our Savior'}, and pray for one another before placing an ornament.
+            </span>
+          </div>
         </div>
 
         <div className="pt-1 flex items-center justify-between">

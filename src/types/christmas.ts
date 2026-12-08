@@ -1,6 +1,18 @@
 export type AppMode = 'solo' | 'together';
 
-export type TreeVariant = 'nordic_spruce' | 'alpine_fir' | 'frosted_cedar';
+export type TreeVariant =
+  | 'nordic_spruce'
+  | 'alpine_fir'
+  | 'frosted_cedar'
+  | 'white_snow'
+  | 'golden_tips';
+
+export type SkyTheme =
+  | 'evening_pine'
+  | 'midnight_indigo'
+  | 'golden_sunset'
+  | 'aurora_borealis'
+  | 'dawn_rose';
 
 export type LightingPreset = 'candlelight_evening' | 'midnight_starlight' | 'christmas_eve_glow';
 
@@ -198,6 +210,7 @@ export interface AppSettings {
   lightAnimation?: LightAnimationMode;
   lightPattern?: LightPatternDesign;
   groundTheme?: GroundTheme;
+  skyTheme?: SkyTheme;
   carolMode?: CarolMode;
   autoRotateCamera: boolean;
   touchSensitivity: number; // 0.5..1.5

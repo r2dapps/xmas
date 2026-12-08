@@ -97,6 +97,8 @@ export function createDefaultSettings(): AppSettings {
     lightColorTheme: 'warm_gold',
     lightAnimation: 'twinkle',
     lightPattern: 'spiral',
+    groundTheme: 'christmas_plaza',
+    skyTheme: 'evening_pine',
     carolMode: 'auto',
     autoRotateCamera: false,
     touchSensitivity: 1.0,

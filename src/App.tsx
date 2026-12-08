@@ -909,6 +909,7 @@ export default function App() {
       <ChristmasScene
         treeVariant={activeTree.variant}
         groundTheme={settings.groundTheme ?? 'christmas_plaza'}
+        skyTheme={settings.skyTheme ?? 'evening_pine'}
         lightingPreset={activeTree.lighting}
         lightColorTheme={settings.lightColorTheme ?? 'warm_gold'}
         lightAnimation={settings.lightAnimation ?? 'twinkle'}

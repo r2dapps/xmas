@@ -512,6 +512,28 @@ export function buildOrnamentGroup(
     }
   }
 
+  // Unique glowing golden Wish Aura for Private Wish ornaments
+  if (dec.isPrivateWish) {
+    const wishRingGeo = new THREE.TorusGeometry(0.165, 0.009, 8, 28);
+    const wishRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffe49e,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const wishRing = new THREE.Mesh(wishRingGeo, wishRingMat);
+    wishRing.rotation.x = Math.PI / 4;
+    wishRing.userData.decorationId = dec.id;
+    group.add(wishRing);
+
+    const wishGemGeo = new THREE.OctahedronGeometry(0.038, 0);
+    const wishGem = new THREE.Mesh(wishGemGeo, wishRingMat);
+    wishGem.position.set(0, 0.19, 0);
+    wishGem.userData.decorationId = dec.id;
+    group.add(wishGem);
+
+    disposables.push(wishRingGeo, wishGemGeo, wishRingMat);
+  }
+
   // Selection halo ring
   if (isSelected) {
     const ringGeo = new THREE.TorusGeometry(0.185, 0.008, 8, 32);
