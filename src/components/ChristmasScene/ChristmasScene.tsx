@@ -137,21 +137,21 @@ function createFloorTexture(): THREE.CanvasTexture {
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#0e2419';
+  ctx.fillStyle = '#cfdad6';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle radial winter glow + timber/snow stone grain
-  const grad = ctx.createRadialGradient(256, 256, 20, 256, 256, 250);
-  grad.addColorStop(0, 'rgba(34, 62, 46, 0.9)');
-  grad.addColorStop(0.6, 'rgba(18, 39, 28, 0.7)');
-  grad.addColorStop(1, 'rgba(9, 25, 17, 1)');
+  // Soft snowy winter clearing with warm central hearth reflection
+  const grad = ctx.createRadialGradient(256, 256, 24, 256, 256, 252);
+  grad.addColorStop(0, 'rgba(244, 248, 246, 0.95)');
+  grad.addColorStop(0.55, 'rgba(218, 229, 224, 0.92)');
+  grad.addColorStop(1, 'rgba(186, 202, 196, 1)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 512);
 
-  for (let i = 0; i < 650; i++) {
+  for (let i = 0; i < 900; i++) {
     const x = (i * 73) % 512;
     const y = (i * 137) % 512;
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(247, 241, 229, 0.05)' : 'rgba(212, 180, 117, 0.03)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.25)' : 'rgba(140, 165, 155, 0.14)';
     ctx.fillRect(x, y, 2, 2);
   }
 

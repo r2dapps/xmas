@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Heart, Sparkles, Users } from 'lucide-react';
+import { ArrowRight, Heart, Play, Users } from 'lucide-react';
 import { AppMode, AppSettings } from '../../types/christmas';
 import { PWAInstallButton } from '../Settings/PWAInstallButton';
 
@@ -127,7 +127,7 @@ export const InitialExperience: React.FC<InitialExperienceProps> = ({
               onClick={onStartDemo}
               className="min-h-[46px] px-4 rounded-xl border border-[#D4B475]/45 bg-[#173828] text-[#E5CA94] text-sm font-medium inline-flex items-center justify-center gap-2 hover:bg-[#1e4633]"
             >
-              <Sparkles className="w-4 h-4" aria-hidden="true" />
+              <Play className="w-4 h-4" aria-hidden="true" />
               <span>Preview Demo</span>
             </button>
           </div>

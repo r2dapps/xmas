@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Compass, Flame, Star, Volume2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Flame, Star, Volume2, X } from 'lucide-react';
 import { ADVENT_BIBLE_DAYS, getAdventDayForDate } from '../../data/bibleVerses';
 import { audioService } from '../../services/audioService';
 import { VerseLanguage } from '../../types/christmas';
@@ -18,21 +18,18 @@ export const BibleVerses: React.FC<BibleVersesProps> = ({
   isOpen,
   language,
   christmasEveLit,
-  initialTab = 'verse',
   onChangeLanguage,
   onActivateChristmasEveVigil,
   onClose,
 }) => {
   const [selectedDay, setSelectedDay] = useState<number>(() => getAdventDayForDate());
   const [bilingualView, setBilingualView] = useState<boolean>(false);
-  const [viewTab, setViewTab] = useState<'verse' | 'map'>(initialTab);
 
   useEffect(() => {
     if (isOpen) {
       setSelectedDay(getAdventDayForDate());
-      setViewTab(initialTab);
     }
-  }, [isOpen, initialTab]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -107,78 +104,21 @@ export const BibleVerses: React.FC<BibleVersesProps> = ({
           </div>
         </div>
 
-        {/* Unified Tab Switcher: Daily Verse & Meaning vs 25-Day Star Map */}
-        <div className="grid grid-cols-2 gap-2 bg-[#0B1F15] p-1 rounded-xl border border-[#D4B475]/25">
-          <button
-            type="button"
-            onClick={() => setViewTab('verse')}
-            className={`min-h-[36px] rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 ${
-              viewTab === 'verse' ? 'bg-[#D4B475] text-[#0B1F15]' : 'text-[#CFC4B0]'
-            }`}
-          >
-            <Star className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Daily Verse &amp; Meaning</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewTab('map')}
-            className={`min-h-[36px] rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 ${
-              viewTab === 'map' ? 'bg-[#D4B475] text-[#0B1F15]' : 'text-[#CFC4B0]'
-            }`}
-          >
-            <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>25-Day Star Journey Map</span>
-          </button>
-        </div>
-
-        {viewTab === 'map' && (
-          <div className="rounded-xl bg-[#0B1F15]/80 border border-[#D4B475]/25 p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-[#E5CA94]">
-                Prophecy to the Manger · Dec 1 – Dec 25
-              </p>
-              <button
-                type="button"
-                onClick={() => audioService.previewCarolForDay(selectedDay)}
-                className="px-2.5 py-1 rounded-lg bg-[#173828] border border-[#D4B475]/40 text-[11px] text-[#E5CA94] inline-flex items-center gap-1"
-              >
-                <Volume2 className="w-3 h-3" aria-hidden="true" />
-                <span>Play Day {selectedDay} Chime</span>
-              </button>
-            </div>
-            <div className="grid grid-cols-5 gap-1.5">
-              {ADVENT_BIBLE_DAYS.map((d) => {
-                const isSelected = d.day === selectedDay;
-                return (
-                  <button
-                    key={d.day}
-                    type="button"
-                    onClick={() => {
-                      setSelectedDay(d.day);
-                      setViewTab('verse');
-                    }}
-                    className={`rounded-lg p-2 text-left border transition-colors ${
-                      isSelected
-                        ? 'bg-[#A61C24] border-[#E5CA94] text-[#F7F1E5]'
-                        : 'bg-[#112A1E]/80 border-[#D4B475]/20 text-[#CFC4B0] hover:border-[#D4B475]/55'
-                    }`}
-                  >
-                    <div className="text-[10px] font-bold text-[#E5CA94]">Dec {d.day}</div>
-                    <div className="text-[10px] truncate opacity-85">
-                      {language === 'te' ? d.stageTitleTe : d.stageTitleEn}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
         {/* Devotional Purpose: Why We Celebrate Christmas */}
         <div className="rounded-xl bg-gradient-to-r from-[#173828] to-[#112A1E] border border-[#D4B475]/35 p-3.5 space-y-1.5">
-          <p className="text-xs font-semibold text-[#E5CA94]">
-            Why We Celebrate Christmas — The Gift of Immanuel
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#E5CA94]">
+              Why We Celebrate Christmas — The Gift of Immanuel
+            </p>
+            <button
+              type="button"
+              onClick={() => audioService.previewCarolForDay(selectedDay)}
+              className="px-2.5 py-1 rounded-lg bg-[#0B1F15]/80 border border-[#D4B475]/40 text-[11px] text-[#E5CA94] inline-flex items-center gap-1 shrink-0"
+            >
+              <Volume2 className="w-3 h-3" aria-hidden="true" />
+              <span>Day {selectedDay} Chime</span>
+            </button>
+          </div>
           {language === 'te' && !bilingualView ? (
             <p className="font-telugu text-xs leading-relaxed text-[#F7F1E5]/90">
               క్రిస్మస్ కేవలం దీపాలు, బహుమతుల పండుగ కాదు — మనతో నివసించడానికి దేవుడు పంపిన రక్షకుడైన యేసు క్రీస్తు జన్మదినం (లూకా 2:11, యోహాను 3:16). ఈ 25 రోజుల ప్రయాణం ద్వారా ప్రవచనం నుండి పశువుల తొట్టి వరకు దేవుని ప్రేమను కలిసి ధ్యానిద్దాం.

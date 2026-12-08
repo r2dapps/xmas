@@ -263,7 +263,7 @@ export function buildChristmasTree(
   const barkTex = createCanvasBarkTexture();
   barkTex.anisotropy = maxAnisotropy;
   disposables.push(barkTex);
-  const trunkGeo = new THREE.CylinderGeometry(0.08, 0.28, 5.25, 18);
+  const trunkGeo = new THREE.CylinderGeometry(0.08, 0.28, 5.55, 18);
   const trunkMat = new THREE.MeshStandardMaterial({
     map: barkTex,
     color: 0xffffff,
@@ -271,7 +271,7 @@ export function buildChristmasTree(
     metalness: 0.02,
   });
   const trunkMesh = new THREE.Mesh(trunkGeo, trunkMat);
-  trunkMesh.position.y = 2.75;
+  trunkMesh.position.y = 2.825;
   trunkMesh.castShadow = true;
   trunkMesh.receiveShadow = true;
   root.add(trunkMesh);
@@ -372,7 +372,19 @@ export function buildChristmasTree(
           : { xz: 1.0, y: 1.0 };
 
     trunkMesh.scale.set(1, shapeMult.y, 1);
-    trunkMesh.position.y = 2.75 * shapeMult.y;
+    trunkMesh.position.y = 2.825 * shapeMult.y;
+    topperGroup.position.y = 5.55 * shapeMult.y;
+    ribbonMesh.scale.set(shapeMult.xz, shapeMult.y, shapeMult.xz);
+    if (variant === 'alpine_fir') {
+      ribbonMat.color.setHex(0xdbe8f5);
+      ribbonMat.emissive.setHex(0x1f3548);
+    } else if (variant === 'frosted_cedar') {
+      ribbonMat.color.setHex(0xb41f2a);
+      ribbonMat.emissive.setHex(0x3a080d);
+    } else {
+      ribbonMat.color.setHex(0xe3c27a);
+      ribbonMat.emissive.setHex(0x3b270b);
+    }
 
     boughTransforms.forEach((b, idx) => {
       dummy.position.set(b.pos.x * shapeMult.xz, b.pos.y * shapeMult.y, b.pos.z * shapeMult.xz);
@@ -392,7 +404,6 @@ export function buildChristmasTree(
       foliageMesh.instanceColor.needsUpdate = true;
     }
   };
-  applyVariantColors(initialVariant);
 
   // 5. Invisible raycast proxy cone for accurate ornament placement
   const proxyGeo = new THREE.ConeGeometry(2.04, 4.75, 24);
@@ -582,6 +593,8 @@ export function buildChristmasTree(
     starRayTex,
     starRayMat,
   );
+
+  applyVariantColors(initialVariant);
 
   return {
     root,

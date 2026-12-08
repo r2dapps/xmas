@@ -19,13 +19,13 @@ import {
   SkipForward,
   SlidersHorizontal,
   Snowflake,
-  Sparkles,
   Star,
   TrainFront,
   Undo2,
   Users,
   Volume2,
   VolumeX,
+  Wand2,
   X,
 } from 'lucide-react';
 import { AppMode, VerseLanguage } from '../../types/christmas';
@@ -231,7 +231,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
       {/* Demo Banner */}
       {demoActive && (
         <div className="fixed top-3 sm:top-16 left-1/2 -translate-x-1/2 z-20 bg-[#0B1F15]/92 border border-[#D4B475]/50 rounded-full px-3.5 py-1.5 flex items-center gap-2.5 shadow-xl max-w-[94vw] overflow-x-auto no-scrollbar">
-          <Sparkles className="w-3.5 h-3.5 text-[#E5CA94] shrink-0" aria-hidden="true" />
+          <Wand2 className="w-3.5 h-3.5 text-[#E5CA94] shrink-0" aria-hidden="true" />
           <span className="text-xs font-medium text-[#F7F1E5] whitespace-nowrap">
             Preview ({decorationCount} items)
           </span>
@@ -398,7 +398,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
                   onClick={() => onCycleLightAnim?.()}
                   className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
                 >
-                  <Sparkles className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <Wand2 className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
                   <span>Light Motion</span>
                 </button>
                 <button
@@ -422,7 +422,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
                   onClick={() => runAndClose(onStartDemo)}
                   className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
                 >
-                  <Sparkles className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
+                  <Wand2 className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
                   <span>Random Demo</span>
                 </button>
                 <button
@@ -621,7 +621,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
             }`}
             aria-expanded={openMenu === 'studio'}
           >
-            <Sparkles className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
+            <Wand2 className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
             <span>Studio</span>
           </button>
 
