@@ -5,6 +5,7 @@ import {
   LightColorTheme,
   LightingPreset,
   LightPatternDesign,
+  TreeBaseStyle,
   TreeVariant,
 } from '../../types/christmas';
 
@@ -28,7 +29,7 @@ export interface BuiltTreeHandles {
   foliageMaterial: THREE.MeshStandardMaterial;
   foliageMesh: THREE.InstancedMesh;
   garlandWire: THREE.Mesh;
-  updateVariant: (variant: TreeVariant) => void;
+  updateVariant: (variant: TreeVariant, baseStyle?: TreeBaseStyle) => void;
   updateLighting: (
     preset: LightingPreset,
     christmasEveLit: boolean,
@@ -500,11 +501,11 @@ export function buildChristmasTree(
   root.add(featheredGroup);
   disposables.push(fGeo, fMat);
 
-  const applyVariantColors = (variant: TreeVariant) => {
-    const isFeathered = variant === 'feathered_pine';
+  const applyVariantColors = (variant: TreeVariant, baseStyle: TreeBaseStyle = 'classic') => {
+    const isFeathered = baseStyle === 'feathered' || variant === 'feathered_pine';
     foliageMesh.visible = !isFeathered;
     featheredGroup.visible = isFeathered;
-    const pal = VARIANT_PALETTES[variant];
+    const pal = VARIANT_PALETTES[variant] ?? VARIANT_PALETTES.nordic_spruce;
     foliageMaterial.roughness = pal.roughness;
     baseColor.setHex(pal.base);
     tipColor.setHex(pal.tip);
@@ -545,6 +546,31 @@ export function buildChristmasTree(
     } else {
       ribbonMat.color.setHex(0xe3c27a);
       ribbonMat.emissive.setHex(0x3b270b);
+    }
+
+    if (isFeathered) {
+      const fStyle = variant === 'feathered_pine' ? 'nordic_spruce' : variant;
+      const fPal = VARIANT_PALETTES[fStyle];
+      const fColor = new THREE.Color();
+      for (let i = 0; i < featheredMesh.count; i++) {
+        const rand = ((i * 37) % 100) / 100;
+        if (fPal.snowMix && rand < fPal.snowMix) {
+          fColor.setHex(0xeaf2f6);
+        } else if (fPal.goldMix && rand < fPal.goldMix) {
+          fColor.setHex(0xd4b475);
+        } else if (fStyle === 'alpine_fir') {
+          fColor.setHSL(0.5 + (rand * 0.04), 0.45, 0.32 + rand * 0.12);
+        } else if (fStyle === 'white_snow') {
+          fColor.setHSL(0.55, 0.08, 0.84 + rand * 0.1);
+        } else {
+          fColor.setHSL(0.38 + (rand * 0.04), 0.6, 0.28 + rand * 0.12);
+        }
+        featheredMesh.setColorAt(i, fColor);
+      }
+      if (featheredMesh.instanceColor) {
+        featheredMesh.instanceColor.needsUpdate = true;
+      }
+      return;
     }
 
     boughTransforms.forEach((b, idx) => {

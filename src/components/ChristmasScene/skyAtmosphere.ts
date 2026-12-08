@@ -19,6 +19,7 @@ const SKY_THEME_COLORS: Record<SkyTheme, { zenith: number; mid: number; horizon:
   golden_sunset: { zenith: 0x161224, mid: 0x3b2738, horizon: 0x9b5432 },
   aurora_borealis: { zenith: 0x041418, mid: 0x0c3430, horizon: 0x226854 },
   dawn_rose: { zenith: 0x11152b, mid: 0x33243f, horizon: 0x7a4a4c },
+  starlit_velvet: { zenith: 0x12081a, mid: 0x251232, horizon: 0x5c273a },
 };
 
 const PRESET_SKY_COLORS: Record<

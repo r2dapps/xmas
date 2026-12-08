@@ -38,7 +38,12 @@ import {
   generateCascadeDemoDecorations,
   generateRandomDemoDecorations,
 } from './services/decorationService';
-import { captureSceneJpg, createSnapshotRecord } from './services/snapshotService';
+import {
+  CardBorderTheme,
+  captureSceneJpg,
+  createSnapshotRecord,
+  SnapshotAspect,
+} from './services/snapshotService';
 import { updateAvailabilityInterval } from './services/timeService';
 import { createInitialAvailability } from './utils/conflictResolution';
 import { getTodayIsoDate } from './utils/dateFormatting';
@@ -641,12 +646,20 @@ export default function App() {
   }, [showToast]);
 
   const handleCaptureSnapshot = useCallback(
-    async (params: { title: string; dedication: string; includeFrame: boolean }) => {
+    async (params: {
+      title: string;
+      dedication: string;
+      includeFrame: boolean;
+      aspect?: SnapshotAspect;
+      borderTheme?: CardBorderTheme;
+    }) => {
       const todayDay = getAdventDayForDate();
       const imageDataUrl = await captureSceneJpg({
         captureCanvas: () => captureCanvasRef.current?.() ?? null,
         dedication: params.dedication,
         includeKeepsakeFrame: params.includeFrame,
+        aspect: params.aspect,
+        borderTheme: params.borderTheme,
         dayBadgeLabel: params.includeFrame ? `Dec ${todayDay} · Bethlehem Journey` : undefined,
       });
       const record = createSnapshotRecord({
@@ -908,6 +921,7 @@ export default function App() {
 
       <ChristmasScene
         treeVariant={activeTree.variant}
+        treeBaseStyle={settings.treeBaseStyle ?? 'classic'}
         groundTheme={settings.groundTheme ?? 'christmas_plaza'}
         skyTheme={settings.skyTheme ?? 'evening_pine'}
         lightingPreset={activeTree.lighting}
@@ -1070,6 +1084,14 @@ export default function App() {
             setCameraPreset('default');
             setCameraPresetTrigger((t) => t + 1);
           }}
+          treeBaseStyle={settings.treeBaseStyle ?? 'classic'}
+          treeVariant={activeTree.variant}
+          skyTheme={settings.skyTheme ?? 'evening_pine'}
+          groundTheme={settings.groundTheme ?? 'christmas_plaza'}
+          onChangeTreeBase={(base) => handleUpdateSettings({ treeBaseStyle: base })}
+          onChangeTreeVariant={(variant) => setVariant(variant)}
+          onChangeSkyTheme={(sky) => handleUpdateSettings({ skyTheme: sky })}
+          onChangeGroundTheme={(ground) => handleUpdateSettings({ groundTheme: ground })}
           christmasEveLit={activeTree.christmasEveLit}
           whisperVerse={activeModal === 'none' && !selectedDecorationId ? whisperVerse : null}
           onToggleMute={() => handleUpdateSettings({ soundMuted: !settings.soundMuted })}

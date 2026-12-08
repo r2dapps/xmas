@@ -12,6 +12,7 @@ import {
   LightPatternDesign,
   SkyTheme,
   SnowfallIntensity,
+  TreeBaseStyle,
   TreeState,
   TreeVariant,
 } from '../../types/christmas';
@@ -223,18 +224,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             ))}
           </div>
 
-          {/* Tree Design Visual Previews (5 Designs) */}
-          <div className="rounded-xl bg-[#0B1F15]/60 border border-[#D4B475]/20 p-3 space-y-2">
-            <span className="block text-[11px] font-medium text-[#E5CA94]">Christmas Tree Design</span>
-            <div className="grid grid-cols-3 gap-1.5">
+          {/* Tree Design Visual Previews (2 Base Shapes × 5 Styles) */}
+          <div className="rounded-xl bg-[#0B1F15]/60 border border-[#D4B475]/20 p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="block text-[11px] font-medium text-[#E5CA94]">Christmas Tree Design</span>
+              <div className="flex rounded-lg border border-[#D4B475]/30 p-0.5 bg-[#0B1F15]">
+                {(
+                  [
+                    ['classic', 'Classic Pine'],
+                    ['feathered', 'Feathered'],
+                  ] as [TreeBaseStyle, string][]
+                ).map(([bId, bLabel]) => (
+                  <button
+                    key={bId}
+                    type="button"
+                    onClick={() => onUpdateSettings({ treeBaseStyle: bId })}
+                    className={`px-2 py-0.5 text-[10px] font-medium rounded-md transition-colors ${
+                      (settings.treeBaseStyle ?? 'classic') === bId
+                        ? 'bg-[#D4B475] text-[#0B1F15]'
+                        : 'text-[#CFC4B0]'
+                    }`}
+                  >
+                    {bLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
               {(
                 [
-                  { id: 'nordic_spruce', label: 'Nordic Spruce', base: '#123823', tip: '#24583a' },
+                  { id: 'nordic_spruce', label: 'Nordic', base: '#123823', tip: '#24583a' },
                   { id: 'alpine_fir', label: 'Blue Spruce', base: '#103542', tip: '#266575' },
-                  { id: 'frosted_cedar', label: 'Frosted Tips', base: '#143c2c', tip: '#d8e6ec' },
+                  { id: 'frosted_cedar', label: 'Frosted', base: '#143c2c', tip: '#d8e6ec' },
                   { id: 'white_snow', label: 'Ivory Snow', base: '#cbd5dc', tip: '#f4f7f9' },
                   { id: 'golden_tips', label: 'Golden Tips', base: '#103a24', tip: '#d4b475' },
-                  { id: 'feathered_pine', label: 'Feathered Pine', base: '#145c34', tip: '#2e8550' },
                 ] as const
               ).map((item) => {
                 const active = tree.variant === item.id;
@@ -273,6 +296,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   { id: 'golden_sunset', label: 'Sunset', top: '#161224', bot: '#9b5432' },
                   { id: 'aurora_borealis', label: 'Aurora', top: '#041418', bot: '#226854' },
                   { id: 'dawn_rose', label: 'Dawn Rose', top: '#11152b', bot: '#7a4a4c' },
+                  { id: 'starlit_velvet', label: 'Velvet', top: '#12081a', bot: '#5c273a' },
                 ] as { id: SkyTheme; label: string; top: string; bot: string }[]
               ).map((s) => {
                 const active = (settings.skyTheme ?? 'evening_pine') === s.id;
@@ -307,8 +331,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 [
                   { id: 'christmas_plaza', label: 'Theme Plaza', snow: '#d9e1dc', path: '#2f3b35' },
                   { id: 'snow_meadow', label: 'Snow Meadow', snow: '#eef4f8', path: '#c8d9e2' },
+                  { id: 'frozen_lake', label: 'Frozen Lake', snow: '#dbe9f2', path: '#7fb4d4' },
                   { id: 'starlight_ice', label: 'Starlight Ice', snow: '#b7d4ec', path: '#243b55' },
                   { id: 'candlelit_village', label: 'Candle Village', snow: '#dfd2be', path: '#4b3626' },
+                  { id: 'pine_hills', label: 'Pine Hills', snow: '#c5d6cb', path: '#213529' },
                 ] as { id: GroundTheme; label: string; snow: string; path: string }[]
               ).map((g) => {
                 const active = (settings.groundTheme ?? 'christmas_plaza') === g.id;

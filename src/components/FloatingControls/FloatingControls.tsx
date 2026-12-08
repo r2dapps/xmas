@@ -11,6 +11,7 @@ import {
   Lock,
   Mic,
   MicOff,
+  Palette,
   Plus,
   RotateCcw,
   Settings,
@@ -28,7 +29,14 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { AppMode, VerseLanguage } from '../../types/christmas';
+import {
+  AppMode,
+  GroundTheme,
+  SkyTheme,
+  TreeBaseStyle,
+  TreeVariant,
+  VerseLanguage,
+} from '../../types/christmas';
 import { AudioPlaybackState, audioService } from '../../services/audioService';
 import { PeerConnectionState, VoiceState } from '../../services/webrtcService';
 import { ConnectionStatus } from '../ConnectionStatus/ConnectionStatus';
@@ -60,6 +68,14 @@ interface FloatingControlsProps {
   onCycleLightPattern?: () => void;
   onFollowTrain?: () => void;
   onResetCamera?: () => void;
+  treeBaseStyle?: TreeBaseStyle;
+  treeVariant?: TreeVariant;
+  skyTheme?: SkyTheme;
+  groundTheme?: GroundTheme;
+  onChangeTreeBase?: (base: TreeBaseStyle) => void;
+  onChangeTreeVariant?: (variant: TreeVariant) => void;
+  onChangeSkyTheme?: (sky: SkyTheme) => void;
+  onChangeGroundTheme?: (ground: GroundTheme) => void;
   christmasEveLit: boolean;
   whisperVerse: WhisperVerseData | null;
   onToggleMute: () => void;
@@ -89,7 +105,7 @@ interface FloatingControlsProps {
   decorationCount: number;
 }
 
-type DockSubmenu = 'none' | 'studio' | 'faith' | 'share' | 'more';
+type DockSubmenu = 'none' | 'studio' | 'faith' | 'share' | 'more' | 'themes';
 
 export const FloatingControls: React.FC<FloatingControlsProps> = ({
   mode,
@@ -112,6 +128,14 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
   onCycleLightPattern,
   onFollowTrain,
   onResetCamera,
+  treeBaseStyle = 'classic',
+  treeVariant = 'nordic_spruce',
+  skyTheme = 'evening_pine',
+  groundTheme = 'christmas_plaza',
+  onChangeTreeBase,
+  onChangeTreeVariant,
+  onChangeSkyTheme,
+  onChangeGroundTheme,
   whisperVerse,
   onToggleMute,
   onUndo,
@@ -371,7 +395,9 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
                   ? 'Devotional & Faith'
                   : openMenu === 'share'
                     ? 'AR & Sharing'
-                    : 'Room & Settings'}
+                    : openMenu === 'themes'
+                      ? 'Quick Themes (Live)'
+                      : 'Room & Settings'}
             </span>
             <button
               type="button"
@@ -545,11 +571,19 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setOpenMenu('themes')}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <Palette className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>Themes</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => runAndClose(onOpenSettings)}
                   className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
                 >
                   <Settings className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
-                  <span>Settings &amp; Themes</span>
+                  <span>Settings</span>
                 </button>
                 <button
                   type="button"
@@ -569,6 +603,121 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
                   </button>
                 )}
               </>
+            )}
+
+            {openMenu === 'themes' && (
+              <div className="col-span-2 space-y-2.5 text-[11px]">
+                <div className="space-y-1">
+                  <span className="text-[#D4B475] font-semibold">Base Tree</span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        ['classic', 'Classic Pine'],
+                        ['feathered', 'Feathered Frond'],
+                      ] as [TreeBaseStyle, string][]
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => onChangeTreeBase?.(id)}
+                        className={`py-1.5 px-2 rounded-lg border text-xs font-medium ${
+                          treeBaseStyle === id
+                            ? 'bg-[#A61C24] border-[#E5CA94] text-[#F7F1E5]'
+                            : 'bg-[#112A1E] border-[#D4B475]/20 text-[#CFC4B0]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[#D4B475] font-semibold">Tree Style</span>
+                  <div className="flex flex-wrap gap-1">
+                    {(
+                      [
+                        ['nordic_spruce', 'Classic'],
+                        ['alpine_fir', 'Blue Spruce'],
+                        ['frosted_cedar', 'Frosted'],
+                        ['white_snow', 'Ivory'],
+                        ['golden_tips', 'Golden'],
+                      ] as [TreeVariant, string][]
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => onChangeTreeVariant?.(id)}
+                        className={`py-1 px-2 rounded-md border text-[10px] font-medium ${
+                          treeVariant === id
+                            ? 'bg-[#D4B475] text-[#0B1F15] border-[#D4B475]'
+                            : 'bg-[#112A1E] border-[#D4B475]/20 text-[#CFC4B0]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[#D4B475] font-semibold">Sky Mood</span>
+                  <div className="flex flex-wrap gap-1">
+                    {(
+                      [
+                        ['evening_pine', 'Evening'],
+                        ['midnight_indigo', 'Midnight'],
+                        ['golden_sunset', 'Sunset'],
+                        ['aurora_borealis', 'Aurora'],
+                        ['dawn_rose', 'Dawn'],
+                        ['starlit_velvet', 'Velvet'],
+                      ] as [SkyTheme, string][]
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => onChangeSkyTheme?.(id)}
+                        className={`py-1 px-2 rounded-md border text-[10px] font-medium ${
+                          skyTheme === id
+                            ? 'bg-[#D4B475] text-[#0B1F15] border-[#D4B475]'
+                            : 'bg-[#112A1E] border-[#D4B475]/20 text-[#CFC4B0]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[#D4B475] font-semibold">Ground</span>
+                  <div className="flex flex-wrap gap-1">
+                    {(
+                      [
+                        ['christmas_plaza', 'Plaza'],
+                        ['snow_meadow', 'Snow'],
+                        ['frozen_lake', 'Frozen Lake'],
+                        ['starlight_ice', 'Ice'],
+                        ['candlelit_village', 'Candle'],
+                        ['pine_hills', 'Hills'],
+                      ] as [GroundTheme, string][]
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => onChangeGroundTheme?.(id)}
+                        className={`py-1 px-2 rounded-md border text-[10px] font-medium ${
+                          groundTheme === id
+                            ? 'bg-[#D4B475] text-[#0B1F15] border-[#D4B475]'
+                            : 'bg-[#112A1E] border-[#D4B475]/20 text-[#CFC4B0]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
             )}
           </div>
         </div>

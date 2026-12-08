@@ -1,8 +1,14 @@
-import React, { useState } from 'react';
-import { Camera, Download, Flame, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera, Download, Flame, Square, Trash2, Video, X } from 'lucide-react';
 import { SnapshotRecord, TreeState } from '../../types/christmas';
 import { formatTimestamp } from '../../utils/dateFormatting';
-import { downloadJpgDataUrl } from '../../services/snapshotService';
+import {
+  ActiveVideoRecorder,
+  CardBorderTheme,
+  downloadJpgDataUrl,
+  SnapshotAspect,
+  startCanvasVideoRecording,
+} from '../../services/snapshotService';
 
 interface MemorySnapshotsProps {
   isOpen: boolean;
@@ -13,6 +19,8 @@ interface MemorySnapshotsProps {
     title: string;
     dedication: string;
     includeFrame: boolean;
+    aspect: SnapshotAspect;
+    borderTheme: CardBorderTheme;
   }) => Promise<SnapshotRecord>;
   onRestoreStage: (snapshot: SnapshotRecord) => Promise<void>;
   onDeleteSnapshot: (id: string) => Promise<void>;
@@ -34,10 +42,43 @@ export const MemorySnapshots: React.FC<MemorySnapshotsProps> = ({
   const [title, setTitle] = useState('Christmas Keepsake');
   const [dedication, setDedication] = useState(tree.dedication);
   const [includeFrame, setIncludeFrame] = useState(true);
+  const [aspect, setAspect] = useState<SnapshotAspect>('story_9_16');
+  const [borderTheme, setBorderTheme] = useState<CardBorderTheme>('gold_crimson');
+  const [recording, setRecording] = useState(false);
+  const [recordSecs, setRecordSecs] = useState(0);
+  const recorderRef = useRef<ActiveVideoRecorder | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!recording) return;
+    const id = window.setInterval(() => setRecordSecs((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [recording]);
+
   if (!isOpen) return null;
+
+  const handleToggleRecord = async () => {
+    setNotice(null);
+    if (recording && recorderRef.current) {
+      await recorderRef.current.stop();
+      const ext = recorderRef.current.extension.toUpperCase();
+      recorderRef.current = null;
+      setRecording(false);
+      setRecordSecs(0);
+      setNotice(`Saved ${ext} video of your 3D Christmas tree.`);
+      return;
+    }
+    try {
+      const rec = startCanvasVideoRecording();
+      recorderRef.current = rec;
+      setRecordSecs(0);
+      setRecording(true);
+      setNotice(`Recording ${rec.extension.toUpperCase()}… close or minimize if needed, then press Stop.`);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Unable to start video recording.');
+    }
+  };
 
   const handleCapture = async () => {
     setBusy(true);
@@ -47,6 +88,8 @@ export const MemorySnapshots: React.FC<MemorySnapshotsProps> = ({
         title,
         dedication,
         includeFrame,
+        aspect,
+        borderTheme,
       });
       downloadJpgDataUrl(
         created.imageDataUrl,
@@ -151,15 +194,73 @@ export const MemorySnapshots: React.FC<MemorySnapshotsProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleCapture}
-            disabled={busy}
-            className="w-full min-h-[44px] rounded-xl bg-[#A61C24] text-[#F7F1E5] text-xs font-semibold flex items-center justify-center gap-2 hover:bg-[#C4242E] disabled:opacity-60"
-          >
-            <Camera className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
-            <span>{busy ? 'Rendering…' : 'Capture JPG'}</span>
-          </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="snapshot-aspect" className="block text-[11px] text-[#D4B475] mb-1">
+                Social Card Format
+              </label>
+              <select
+                id="snapshot-aspect"
+                value={aspect}
+                onChange={(e) => setAspect(e.target.value as SnapshotAspect)}
+                className="w-full min-h-[40px] rounded-lg bg-[#0B1F15] border border-[#D4B475]/30 px-2.5 text-xs text-[#F7F1E5]"
+              >
+                <option value="story_9_16">9:16 Story / Status / Reels</option>
+                <option value="square_1_1">1:1 Square (Instagram / WhatsApp)</option>
+                <option value="portrait_4_5">4:5 Portrait Post</option>
+                <option value="auto">Full Screen Ratio</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="snapshot-border" className="block text-[11px] text-[#D4B475] mb-1">
+                Greeting Card Border &amp; Pattern
+              </label>
+              <select
+                id="snapshot-border"
+                value={borderTheme}
+                onChange={(e) => setBorderTheme(e.target.value as CardBorderTheme)}
+                className="w-full min-h-[40px] rounded-lg bg-[#0B1F15] border border-[#D4B475]/30 px-2.5 text-xs text-[#F7F1E5]"
+              >
+                <option value="gold_crimson">Classic Gold &amp; Crimson</option>
+                <option value="royal_velvet">Royal Burgundy Velvet</option>
+                <option value="winter_frost">Winter Snowfall Frost</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <button
+              type="button"
+              onClick={handleCapture}
+              disabled={busy}
+              className="flex-1 min-h-[44px] rounded-xl bg-[#A61C24] text-[#F7F1E5] text-xs font-semibold flex items-center justify-center gap-2 hover:bg-[#C4242E] disabled:opacity-60"
+            >
+              <Camera className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+              <span>{busy ? 'Rendering…' : 'Capture Greeting Card (JPG)'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleToggleRecord()}
+              className={`min-h-[44px] px-4 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${
+                recording
+                  ? 'bg-[#D4B475] text-[#0B1F15] border-[#E5CA94]'
+                  : 'bg-[#173828] text-[#F7F1E5] border-[#D4B475]/45 hover:bg-[#1e4633]'
+              }`}
+            >
+              {recording ? (
+                <>
+                  <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                  <span>Stop &amp; Save ({recordSecs}s)</span>
+                </>
+              ) : (
+                <>
+                  <Video className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>Record Video (MP4)</span>
+                </>
+              )}
+            </button>
+          </div>
 
           {notice && (
             <p role="status" className="text-xs text-[#E5CA94]">

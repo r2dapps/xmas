@@ -94,6 +94,7 @@ export function createDefaultSettings(): AppSettings {
     soundMuted: false,
     soundVolume: 0.45,
     bloomStrength: 0.1,
+    treeBaseStyle: 'classic',
     lightColorTheme: 'warm_gold',
     lightAnimation: 'twinkle',
     lightPattern: 'spiral',

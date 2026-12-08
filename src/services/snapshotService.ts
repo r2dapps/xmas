@@ -1,6 +1,62 @@
 import { Decoration, SnapshotRecord, TreeState } from '../types/christmas';
 import { triggerFileDownload } from '../utils/exportImport';
 
+export type SnapshotAspect = 'story_9_16' | 'square_1_1' | 'portrait_4_5' | 'auto';
+export type CardBorderTheme = 'gold_crimson' | 'royal_velvet' | 'winter_frost';
+
+export interface ActiveVideoRecorder {
+  mime: string;
+  extension: 'mp4' | 'webm';
+  stop: () => Promise<void>;
+}
+
+export function startCanvasVideoRecording(): ActiveVideoRecorder {
+  const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="christmas-webgl-canvas"]');
+  if (!canvas || typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+    throw new Error('Video recording is not supported on this browser.');
+  }
+
+  const candidates: Array<{ mime: string; ext: 'mp4' | 'webm' }> = [
+    { mime: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
+    { mime: 'video/mp4', ext: 'mp4' },
+    { mime: 'video/webm;codecs=vp9', ext: 'webm' },
+    { mime: 'video/webm', ext: 'webm' },
+  ];
+  const chosen =
+    candidates.find((c) => MediaRecorder.isTypeSupported(c.mime)) ?? {
+      mime: 'video/webm',
+      ext: 'webm' as const,
+    };
+
+  const stream = canvas.captureStream(30);
+  const recorder = new MediaRecorder(stream, { mimeType: chosen.mime, videoBitsPerSecond: 4_500_000 });
+  const chunks: BlobPart[] = [];
+  recorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) chunks.push(e.data);
+  };
+  recorder.start(250);
+
+  return {
+    mime: chosen.mime,
+    extension: chosen.ext,
+    stop: () =>
+      new Promise<void>((resolve) => {
+        recorder.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(chunks, { type: chosen.mime });
+          const stamp = new Date().toISOString().slice(0, 10);
+          triggerFileDownload(`noel-together-${stamp}.${chosen.ext}`, blob, chosen.mime);
+          resolve();
+        };
+        if (recorder.state !== 'inactive') {
+          recorder.stop();
+        } else {
+          resolve();
+        }
+      }),
+  };
+}
+
 export interface SnapshotFrameLayout {
   pad: number;
   borderInset: number;
@@ -77,13 +133,18 @@ export async function captureSceneJpg(params: {
   dedication?: string;
   includeKeepsakeFrame?: boolean;
   dayBadgeLabel?: string;
+  aspect?: SnapshotAspect;
+  borderTheme?: CardBorderTheme;
 }): Promise<string> {
   const rawDataUrl = params.captureCanvas();
   if (!rawDataUrl) {
     throw new Error('3D scene canvas is not ready yet.');
   }
 
-  if (!params.includeKeepsakeFrame && !params.dayBadgeLabel) {
+  const aspect = params.aspect ?? 'auto';
+  const borderTheme = params.borderTheme ?? 'gold_crimson';
+
+  if (!params.includeKeepsakeFrame && !params.dayBadgeLabel && aspect === 'auto') {
     return rawDataUrl;
   }
 
@@ -91,9 +152,18 @@ export async function captureSceneJpg(params: {
     const img = new Image();
     img.onload = () => {
       const dedicationText = (params.dedication ?? '').trim() || 'Peace, joy, and light under the evergreen.';
-      const approxCharsPerLine = Math.max(24, Math.floor(img.width / 16));
+      const targetBox =
+        aspect === 'story_9_16'
+          ? { w: 960, h: 1460 }
+          : aspect === 'square_1_1'
+            ? { w: 960, h: 740 }
+            : aspect === 'portrait_4_5'
+              ? { w: 960, h: 1010 }
+              : { w: img.width, h: img.height };
+
+      const approxCharsPerLine = Math.max(24, Math.floor(targetBox.w / 16));
       const [line1, line2] = wrapDedicationLines(dedicationText, approxCharsPerLine);
-      const layout = computeSnapshotFrameLayout(img.width, img.height, Boolean(line2));
+      const layout = computeSnapshotFrameLayout(targetBox.w, targetBox.h, Boolean(line2));
 
       const out = document.createElement('canvas');
       out.width = layout.outWidth;
@@ -105,12 +175,45 @@ export async function captureSceneJpg(params: {
         return;
       }
 
-      // Forest green archival mat background
-      ctx.fillStyle = '#0B1F15';
+      // Greeting Card Background + Subtle Holiday Pattern
+      const pal =
+        borderTheme === 'royal_velvet'
+          ? { bg1: '#23080e', bg2: '#110407', border: '#e5ca94', accent: '#a61c24', dot: 'rgba(229,202,148,0.08)' }
+          : borderTheme === 'winter_frost'
+            ? { bg1: '#102530', bg2: '#07131a', border: '#c7dce8', accent: '#7fb4d4', dot: 'rgba(235,245,255,0.09)' }
+            : { bg1: '#0f291c', bg2: '#07150e', border: '#d4b475', accent: '#a61c24', dot: 'rgba(212,180,117,0.08)' };
+
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, layout.outHeight);
+      bgGrad.addColorStop(0, pal.bg1);
+      bgGrad.addColorStop(1, pal.bg2);
+      ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, layout.outWidth, layout.outHeight);
 
-      // Draw crisp captured 3D image cleanly inside pad
-      ctx.drawImage(img, layout.imageX, layout.imageY);
+      // Subtle diagonal greeting card pattern
+      ctx.fillStyle = pal.dot;
+      for (let py = 18; py < layout.outHeight; py += 36) {
+        for (let px = (py % 72 === 18 ? 18 : 36); px < layout.outWidth; px += 36) {
+          ctx.beginPath();
+          ctx.arc(px, py, 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Center-crop 3D scene cleanly into targetBox
+      const srcRatio = img.width / img.height;
+      const dstRatio = targetBox.w / targetBox.h;
+      let sx = 0;
+      let sy = 0;
+      let sw = img.width;
+      let sh = img.height;
+      if (srcRatio > dstRatio) {
+        sw = Math.round(img.height * dstRatio);
+        sx = Math.round((img.width - sw) / 2);
+      } else if (srcRatio < dstRatio) {
+        sh = Math.round(img.width / dstRatio);
+        sy = Math.round((img.height - sh) / 2);
+      }
+      ctx.drawImage(img, sx, sy, sw, sh, layout.imageX, layout.imageY, targetBox.w, targetBox.h);
 
       // Optional day badge stamped gently at top-left of image
       if (params.dayBadgeLabel) {
@@ -134,22 +237,43 @@ export async function captureSceneJpg(params: {
         ctx.fillText(params.dayBadgeLabel, bx + badgePadX, by + bh / 2);
       }
 
-      // Outer gold archival border inset cleanly around image + footer (never touches text)
-      ctx.strokeStyle = 'rgba(212, 180, 117, 0.55)';
-      ctx.lineWidth = Math.max(2, Math.round(layout.pad * 0.06));
+      // Outer double filigree greeting card border + corner star accents
+      const outerStroke =
+        borderTheme === 'royal_velvet'
+          ? '#e5ca94'
+          : borderTheme === 'winter_frost'
+            ? '#c7dce8'
+            : 'rgba(212, 180, 117, 0.72)';
+      const innerStroke =
+        borderTheme === 'royal_velvet'
+          ? '#a61c24'
+          : borderTheme === 'winter_frost'
+            ? '#7fb4d4'
+            : 'rgba(166, 28, 36, 0.85)';
+
+      ctx.strokeStyle = outerStroke;
+      ctx.lineWidth = Math.max(2.5, Math.round(layout.pad * 0.07));
       ctx.strokeRect(
         layout.borderInset,
         layout.borderInset,
         layout.outWidth - layout.borderInset * 2,
         layout.outHeight - layout.borderInset * 2,
       );
+      ctx.strokeStyle = innerStroke;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(
+        layout.borderInset + 7,
+        layout.borderInset + 7,
+        layout.outWidth - (layout.borderInset + 7) * 2,
+        layout.outHeight - (layout.borderInset + 7) * 2,
+      );
 
       // Subtle hairline separating artwork from dedication text mat
-      ctx.strokeStyle = 'rgba(212, 180, 117, 0.25)';
+      ctx.strokeStyle = outerStroke;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(layout.imageX, layout.dividerY);
-      ctx.lineTo(layout.imageX + img.width, layout.dividerY);
+      ctx.lineTo(layout.imageX + targetBox.w, layout.dividerY);
       ctx.stroke();
 
       // Dedication lines

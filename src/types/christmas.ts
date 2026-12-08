@@ -1,5 +1,7 @@
 export type AppMode = 'solo' | 'together';
 
+export type TreeBaseStyle = 'classic' | 'feathered';
+
 export type TreeVariant =
   | 'nordic_spruce'
   | 'alpine_fir'
@@ -13,7 +15,8 @@ export type SkyTheme =
   | 'midnight_indigo'
   | 'golden_sunset'
   | 'aurora_borealis'
-  | 'dawn_rose';
+  | 'dawn_rose'
+  | 'starlit_velvet';
 
 export type LightingPreset = 'candlelight_evening' | 'midnight_starlight' | 'christmas_eve_glow';
 
@@ -194,7 +197,9 @@ export type GroundTheme =
   | 'christmas_plaza'
   | 'snow_meadow'
   | 'starlight_ice'
-  | 'candlelit_village';
+  | 'candlelit_village'
+  | 'frozen_lake'
+  | 'pine_hills';
 
 export interface AppSettings {
   id: 'user_settings';
@@ -207,6 +212,7 @@ export interface AppSettings {
   soundMuted: boolean;
   soundVolume: number; // 0..1
   bloomStrength: number; // 0..1.4
+  treeBaseStyle?: TreeBaseStyle;
   lightColorTheme?: LightColorTheme;
   lightAnimation?: LightAnimationMode;
   lightPattern?: LightPatternDesign;

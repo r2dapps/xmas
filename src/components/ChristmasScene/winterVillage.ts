@@ -655,11 +655,16 @@ export function buildWinterVillage(): WinterVillageHandles {
   signpost.add(signPostPole, plankA, plankB);
   group.add(signpost);
 
-  const GROUND_PALETTES: Record<GroundTheme, { valley: number; plaza: number }> = {
+  const GROUND_PALETTES: Record<
+    GroundTheme,
+    { valley: number; plaza: number; plazaRough?: number; plazaMetal?: number }
+  > = {
     christmas_plaza: { valley: 0xd9e1dc, plaza: 0x2f3b35 },
     snow_meadow: { valley: 0xeef4f8, plaza: 0xc8d9e2 },
     starlight_ice: { valley: 0xb7d4ec, plaza: 0x243b55 },
     candlelit_village: { valley: 0xdfd2be, plaza: 0x4b3626 },
+    frozen_lake: { valley: 0xdbe9f2, plaza: 0x7fb4d4, plazaRough: 0.14, plazaMetal: 0.48 },
+    pine_hills: { valley: 0xc5d6cb, plaza: 0x213529 },
   };
 
   let lastTrainAngle = 0;
@@ -670,6 +675,8 @@ export function buildWinterVillage(): WinterVillageHandles {
       const pal = GROUND_PALETTES[theme] ?? GROUND_PALETTES.christmas_plaza;
       valleyMat.color.setHex(pal.valley);
       plazaStoneMat.color.setHex(pal.plaza);
+      plazaStoneMat.roughness = pal.plazaRough ?? 0.86;
+      plazaStoneMat.metalness = pal.plazaMetal ?? 0.06;
     },
     getTrainPose: (outCamPos: THREE.Vector3, outLookAt: THREE.Vector3, trainIndex = 0) => {
       if (trainIndex === 1) {

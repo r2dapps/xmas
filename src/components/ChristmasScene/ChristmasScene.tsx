@@ -15,6 +15,7 @@ import {
   LightPatternDesign,
   SkyTheme,
   SnowfallIntensity,
+  TreeBaseStyle,
   TreeVariant,
   Vector3Tuple,
 } from '../../types/christmas';
@@ -34,6 +35,7 @@ export interface ScreenPosition {
 
 export interface ChristmasSceneProps {
   treeVariant: TreeVariant;
+  treeBaseStyle?: TreeBaseStyle;
   groundTheme?: GroundTheme;
   lightingPreset: LightingPreset;
   skyTheme?: SkyTheme;
@@ -168,6 +170,7 @@ const _pointerNdc = new THREE.Vector2();
 
 export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   treeVariant,
+  treeBaseStyle = 'classic',
   groundTheme = 'christmas_plaza',
   lightingPreset,
   skyTheme = 'evening_pine',
@@ -196,6 +199,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const propsRef = useRef({
     treeVariant,
+    treeBaseStyle,
     lightingPreset,
     skyTheme,
     lightColorTheme,
@@ -216,6 +220,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   });
   propsRef.current = {
     treeVariant,
+    treeBaseStyle,
     lightingPreset,
     skyTheme,
     lightColorTheme,
@@ -239,7 +244,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     ((decs: Decoration[], selectedId: string | null) => void) | null
   >(null);
   const cameraMoveRef = useRef<((preset: CameraPreset) => void) | null>(null);
-  const variantUpdateRef = useRef<((variant: TreeVariant) => void) | null>(null);
+  const variantUpdateRef = useRef<((variant: TreeVariant, baseStyle?: TreeBaseStyle) => void) | null>(null);
   const groundThemeUpdateRef = useRef<((theme: GroundTheme) => void) | null>(null);
   const lightingUpdateRef = useRef<((preset: LightingPreset) => void) | null>(null);
   const arModeUpdateRef = useRef<((active: boolean) => void) | null>(null);
@@ -565,9 +570,10 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
       lightCeremonyStartMs = performance.now();
     };
 
-    variantUpdateRef.current = (variant: TreeVariant) => {
-      tree.updateVariant(variant);
+    variantUpdateRef.current = (variant: TreeVariant, baseStyle: TreeBaseStyle = 'classic') => {
+      tree.updateVariant(variant, baseStyle);
     };
+    tree.updateVariant(propsRef.current.treeVariant, propsRef.current.treeBaseStyle);
 
     groundThemeUpdateRef.current = (theme: GroundTheme) => {
       winterVillage.updateGroundTheme(theme);
@@ -1104,8 +1110,8 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   }, [lightCeremonyKey]);
 
   useEffect(() => {
-    variantUpdateRef.current?.(treeVariant);
-  }, [treeVariant]);
+    variantUpdateRef.current?.(treeVariant, treeBaseStyle);
+  }, [treeVariant, treeBaseStyle]);
 
   useEffect(() => {
     groundThemeUpdateRef.current?.(groundTheme);
