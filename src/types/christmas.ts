@@ -5,7 +5,8 @@ export type TreeVariant =
   | 'alpine_fir'
   | 'frosted_cedar'
   | 'white_snow'
-  | 'golden_tips';
+  | 'golden_tips'
+  | 'feathered_pine';
 
 export type SkyTheme =
   | 'evening_pine'

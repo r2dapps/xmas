@@ -226,7 +226,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Tree Design Visual Previews (5 Designs) */}
           <div className="rounded-xl bg-[#0B1F15]/60 border border-[#D4B475]/20 p-3 space-y-2">
             <span className="block text-[11px] font-medium text-[#E5CA94]">Christmas Tree Design</span>
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
               {(
                 [
                   { id: 'nordic_spruce', label: 'Nordic Spruce', base: '#123823', tip: '#24583a' },
@@ -234,6 +234,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   { id: 'frosted_cedar', label: 'Frosted Tips', base: '#143c2c', tip: '#d8e6ec' },
                   { id: 'white_snow', label: 'Ivory Snow', base: '#cbd5dc', tip: '#f4f7f9' },
                   { id: 'golden_tips', label: 'Golden Tips', base: '#103a24', tip: '#d4b475' },
+                  { id: 'feathered_pine', label: 'Feathered Pine', base: '#145c34', tip: '#2e8550' },
                 ] as const
               ).map((item) => {
                 const active = tree.variant === item.id;

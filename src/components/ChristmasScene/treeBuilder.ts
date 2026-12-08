@@ -210,7 +210,66 @@ const VARIANT_PALETTES: Record<
   frosted_cedar: { base: 0x143c2c, tip: 0x92aba0, roughness: 0.58, snowMix: 0.42 },
   white_snow: { base: 0xcbd5dc, tip: 0xf4f7f9, roughness: 0.52, snowMix: 0.65 },
   golden_tips: { base: 0x103a24, tip: 0x265e3b, roughness: 0.62, goldMix: 0.42 },
+  feathered_pine: { base: 0x145c34, tip: 0x2e8550, roughness: 0.78 },
 };
+
+function createFeatheredFrondGeometry(): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  let offset = 0;
+  const up = new THREE.Vector3(0, 1, 0);
+  const one = new THREE.Vector3(1, 1, 1);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const dir = new THREE.Vector3();
+
+  const needle = (
+    x: number,
+    y: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    len: number,
+    radius: number,
+    shade: number,
+  ) => {
+    const g = new THREE.ConeGeometry(radius, len, 4, 1, true);
+    g.translate(0, len / 2, 0);
+    q.setFromUnitVectors(up, dir.set(dx, dy, dz).normalize());
+    m.compose(new THREE.Vector3(x, y, 0), q, one);
+    g.applyMatrix4(m);
+    const p = g.attributes.position;
+    const n = g.attributes.normal;
+    for (let i = 0; i < p.count; i++) {
+      pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      nor.push(n.getX(i), n.getY(i), n.getZ(i));
+      col.push(shade, shade, shade);
+    }
+    g.index?.array.forEach((v) => idx.push(v + offset));
+    offset += p.count;
+    g.dispose();
+  };
+
+  for (let k = 0; k < 15; k++) {
+    const x = k / 15;
+    const y = -0.38 * x * x;
+    const taper = 1 - x * 0.65;
+    needle(x, y, 1, -0.76 * x, 0, 0.11, 0.022, 0.4);
+    for (const side of [-1, 1]) {
+      needle(x, y, 0.5, -0.25, side * 0.9, 0.5 * taper + 0.14, 0.045, 0.55 + 0.45 * x);
+      needle(x, y + 0.01, 0.45, 0.6, side * 0.55, 0.4 * taper + 0.1, 0.04, 0.5 + 0.5 * x);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  return geo;
+}
 
 export function buildChristmasTree(
   initialVariant: TreeVariant,
@@ -386,7 +445,65 @@ export function buildChristmasTree(
   root.add(foliageMesh);
   disposables.push(boughGeo, foliageMaterial);
 
+  // 4b. Feathered Drooping Frond Tree Style (from uploaded ChristmasTree.ts)
+  const featheredGroup = new THREE.Group();
+  const fGeo = createFeatheredFrondGeometry();
+  const fMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.85,
+    side: THREE.DoubleSide,
+    envMapIntensity: 0.15,
+  });
+  const fBaseY = 0.72;
+  const fHeight = 4.95;
+  const fBaseRadius = 1.92;
+  const fWhorls = 13;
+  const fSlots: Array<{ y: number; a: number; s: number }> = [];
+  let fSeed = 7;
+  const fRng = () => {
+    fSeed = (fSeed + 0x6d2b79f5) | 0;
+    let t = Math.imul(fSeed ^ (fSeed >>> 15), 1 | fSeed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = 0; i < fWhorls; i++) {
+    const y = fBaseY + 0.15 + (i * (fHeight - 0.65)) / (fWhorls - 1);
+    const r = Math.max(0.24, fBaseRadius * (1 - (y - fBaseY) / fHeight)) + 0.16;
+    const n = Math.max(4, Math.round(10 - i * 0.5));
+    for (let j = 0; j < n; j++) {
+      for (let layer = 0; layer < 2; layer++) {
+        fSlots.push({
+          y: y - layer * 0.14,
+          a: ((j + layer * 0.5) / n) * Math.PI * 2 + i * 0.7 + (fRng() - 0.5) * 0.25,
+          s: r * (layer ? 0.78 : 1),
+        });
+      }
+    }
+  }
+  const featheredMesh = new THREE.InstancedMesh(fGeo, fMat, fSlots.length);
+  const fCol = new THREE.Color();
+  fSlots.forEach((f, i) => {
+    dummy.position.set(0, f.y, 0);
+    dummy.rotation.set(0, -f.a, (fRng() - 0.5) * 0.2 - 0.04);
+    dummy.scale.set(f.s, 1 + 0.12 * f.s, 1 + 0.12 * f.s);
+    dummy.updateMatrix();
+    featheredMesh.setMatrixAt(i, dummy.matrix);
+    fCol.setHSL(0.38 + fRng() * 0.04, 0.6, 0.28 + fRng() * 0.12);
+    featheredMesh.setColorAt(i, fCol);
+  });
+  featheredMesh.instanceMatrix.needsUpdate = true;
+  if (featheredMesh.instanceColor) featheredMesh.instanceColor.needsUpdate = true;
+  featheredMesh.castShadow = true;
+  featheredMesh.receiveShadow = true;
+  featheredGroup.add(featheredMesh);
+  featheredGroup.visible = false;
+  root.add(featheredGroup);
+  disposables.push(fGeo, fMat);
+
   const applyVariantColors = (variant: TreeVariant) => {
+    const isFeathered = variant === 'feathered_pine';
+    foliageMesh.visible = !isFeathered;
+    featheredGroup.visible = isFeathered;
     const pal = VARIANT_PALETTES[variant];
     foliageMaterial.roughness = pal.roughness;
     baseColor.setHex(pal.base);
