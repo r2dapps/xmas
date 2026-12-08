@@ -84,8 +84,8 @@ export class WebRTCService {
   private localAvatar: HolidayAvatarIcon = pickRandomAvatar();
   private members: RoomMember[] = [];
   private voiceStream: MediaStream | null = null;
-  private activeVoiceCall: MediaConnection | null = null;
-  private voiceAudioEl: HTMLAudioElement | null = null;
+  private voiceCalls = new Map<string, MediaConnection>();
+  private voiceAudioEls = new Map<string, HTMLAudioElement>();
   private isVoiceMuted = true;
   private remoteVoiceConnected = false;
   private localSenderName = 'Friend';
@@ -190,35 +190,60 @@ export class WebRTCService {
 
   private attachVoiceCall(call: MediaConnection): void {
     if (!call) return;
-    this.activeVoiceCall = call;
-    call.on('stream', (remoteStream) => {
-      if (!this.voiceAudioEl) {
-        this.voiceAudioEl = document.createElement('audio');
-        this.voiceAudioEl.autoplay = true;
-        this.voiceAudioEl.setAttribute('playsinline', 'true');
-        this.voiceAudioEl.style.display = 'none';
-        document.body.appendChild(this.voiceAudioEl);
+    const peerKey = call.peer || `voice_${Math.random().toString(36).slice(2, 7)}`;
+    const prev = this.voiceCalls.get(peerKey);
+    if (prev && prev !== call) {
+      try {
+        prev.close();
+      } catch {
+        // Ignore
       }
-      this.voiceAudioEl.srcObject = remoteStream;
-      this.voiceAudioEl.play().catch(() => {});
+    }
+    this.voiceCalls.set(peerKey, call);
+
+    call.on('stream', (remoteStream) => {
+      if (!remoteStream || remoteStream.getAudioTracks().length === 0) return;
+      let audioEl = this.voiceAudioEls.get(peerKey);
+      if (!audioEl) {
+        audioEl = document.createElement('audio');
+        audioEl.autoplay = true;
+        audioEl.setAttribute('playsinline', 'true');
+        audioEl.volume = 1.0;
+        audioEl.style.display = 'none';
+        document.body.appendChild(audioEl);
+        this.voiceAudioEls.set(peerKey, audioEl);
+      }
+      audioEl.srcObject = remoteStream;
+      audioEl.play().catch(() => {});
       this.remoteVoiceConnected = true;
       this.emitVoiceState('Partner voice connected');
     });
+
     call.on('close', () => {
-      if (this.voiceAudioEl) {
-        this.voiceAudioEl.pause();
-        this.voiceAudioEl.srcObject = null;
+      const audioEl = this.voiceAudioEls.get(peerKey);
+      if (audioEl) {
+        audioEl.pause();
+        audioEl.srcObject = null;
+        audioEl.remove();
+        this.voiceAudioEls.delete(peerKey);
       }
-      if (this.activeVoiceCall === call) {
-        this.activeVoiceCall = null;
+      if (this.voiceCalls.get(peerKey) === call) {
+        this.voiceCalls.delete(peerKey);
       }
-      this.remoteVoiceConnected = false;
+      this.remoteVoiceConnected = this.voiceAudioEls.size > 0;
       this.emitVoiceState();
     });
+
     call.on('error', () => {
-      this.remoteVoiceConnected = false;
+      this.remoteVoiceConnected = this.voiceAudioEls.size > 0;
       this.emitVoiceState('Voice call error');
     });
+  }
+
+  private callPeerWithVoice(remotePeerId: string): void {
+    if (!this.peer || !this.voiceStream || !remotePeerId) return;
+    const call = this.peer.call(remotePeerId, this.voiceStream);
+    this.attachVoiceCall(call);
   }
 
   public async toggleVoice(): Promise<void> {
@@ -240,24 +265,14 @@ export class WebRTCService {
         this.isVoiceMuted = false;
         this.emitVoiceState('Voice chat connected');
 
-        const track = this.voiceStream.getAudioTracks()[0];
-        if (this.activeVoiceCall?.peerConnection) {
-          const senders = this.activeVoiceCall.peerConnection.getSenders();
-          const audioSender = senders.find((s) => s.track && s.track.kind === 'audio');
-          if (audioSender && track) {
-            await audioSender.replaceTrack(track);
-          } else if (track) {
-            this.activeVoiceCall.peerConnection.addTrack(track, this.voiceStream);
-          }
-        } else if (this.peerConn?.peer) {
-          const call = this.peer.call(this.peerConn.peer, this.voiceStream);
-          this.attachVoiceCall(call);
+        if (this.peerConn?.peer) {
+          this.callPeerWithVoice(this.peerConn.peer);
         } else if (this.isRoomAdmin) {
-          const firstClient = Array.from(this.hostClients.values())[0];
-          if (firstClient?.conn.peer) {
-            const call = this.peer.call(firstClient.conn.peer, this.voiceStream);
-            this.attachVoiceCall(call);
-          }
+          this.hostClients.forEach(({ conn }) => {
+            if (conn.open && conn.peer) {
+              this.callPeerWithVoice(conn.peer);
+            }
+          });
         }
         this.notifyMicState(false);
       } catch {
@@ -292,20 +307,20 @@ export class WebRTCService {
       this.voiceStream.getTracks().forEach((t) => t.stop());
       this.voiceStream = null;
     }
-    if (this.activeVoiceCall) {
+    this.voiceCalls.forEach((call) => {
       try {
-        this.activeVoiceCall.close();
+        call.close();
       } catch {
         // Ignore
       }
-      this.activeVoiceCall = null;
-    }
-    if (this.voiceAudioEl) {
-      this.voiceAudioEl.pause();
-      this.voiceAudioEl.srcObject = null;
-      this.voiceAudioEl.remove();
-      this.voiceAudioEl = null;
-    }
+    });
+    this.voiceCalls.clear();
+    this.voiceAudioEls.forEach((el) => {
+      el.pause();
+      el.srcObject = null;
+      el.remove();
+    });
+    this.voiceAudioEls.clear();
     this.isVoiceMuted = true;
     this.remoteVoiceConnected = false;
     this.emitVoiceState();
@@ -345,6 +360,9 @@ export class WebRTCService {
           },
         });
         this.broadcastMembersList();
+        if (this.voiceStream && conn.peer) {
+          this.callPeerWithVoice(conn.peer);
+        }
       } else {
         try {
           conn.send(
@@ -393,6 +411,9 @@ export class WebRTCService {
                 ? `${this.hostClients.size} Friends`
                 : entry.member.name;
             this.broadcastMembersList();
+        if (this.voiceStream && conn.peer) {
+          this.callPeerWithVoice(conn.peer);
+        }
             this.callbacks.onChannelOpen(null, null, this.partnerName);
           }
           return;
@@ -403,6 +424,9 @@ export class WebRTCService {
           if (entry) {
             entry.member.micMuted = Boolean(parsed.__noelMicState.muted);
             this.broadcastMembersList();
+        if (this.voiceStream && conn.peer) {
+          this.callPeerWithVoice(conn.peer);
+        }
           }
           return;
         }
@@ -460,6 +484,9 @@ export class WebRTCService {
       if (asHost) {
         this.hostClients.delete(clientKey);
         this.broadcastMembersList();
+        if (this.voiceStream && conn.peer) {
+          this.callPeerWithVoice(conn.peer);
+        }
         if (this.hostClients.size === 0) {
           this.stopVoice();
           this.callbacks.onStateChange('awaiting_answer', 'Waiting for friends to join...');

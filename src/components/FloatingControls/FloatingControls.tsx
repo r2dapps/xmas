@@ -1,10 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Aperture,
   BookOpen,
   Camera,
-  ChevronLeft,
-  ChevronRight,
   Church,
   Compass,
   Disc3,
@@ -14,13 +12,16 @@ import {
   Mic,
   MicOff,
   Plus,
-  Redo2,
+  RotateCcw,
   Settings,
   Share2,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   Snowflake,
+  Sparkles,
   Star,
+  TrainFront,
   Undo2,
   Users,
   Volume2,
@@ -55,6 +56,10 @@ interface FloatingControlsProps {
   onOpenChurchShare: () => void;
   onShareLink: () => void;
   onLightTree: () => void;
+  onCycleLightAnim?: () => void;
+  onCycleLightPattern?: () => void;
+  onFollowTrain?: () => void;
+  onResetCamera?: () => void;
   christmasEveLit: boolean;
   whisperVerse: WhisperVerseData | null;
   onToggleMute: () => void;
@@ -84,6 +89,8 @@ interface FloatingControlsProps {
   decorationCount: number;
 }
 
+type DockSubmenu = 'none' | 'studio' | 'faith' | 'share' | 'more';
+
 export const FloatingControls: React.FC<FloatingControlsProps> = ({
   mode,
   dockCollapsed,
@@ -101,11 +108,13 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
   onOpenChurchShare,
   onShareLink,
   onLightTree,
-  christmasEveLit,
+  onCycleLightAnim,
+  onCycleLightPattern,
+  onFollowTrain,
+  onResetCamera,
   whisperVerse,
   onToggleMute,
   onUndo,
-  onRedo,
   onLockApp,
   demoActive,
   onStartDemo,
@@ -114,7 +123,6 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
   onExitDemo,
   soundMuted,
   canUndo,
-  canRedo,
   placementModeActive,
   onCancelPlacement,
   connectionState,
@@ -130,9 +138,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
   decorationCount,
 }) => {
   const dimClass = idleDim ? 'opacity-35 hover:opacity-100' : 'opacity-100';
-  const navRef = useRef<HTMLElement | null>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
+  const [openMenu, setOpenMenu] = useState<DockSubmenu>('none');
   const [playerOpen, setPlayerOpen] = useState(false);
   const [playback, setPlayback] = useState<AudioPlaybackState>(() =>
     audioService.getPlaybackState(),
@@ -142,29 +148,19 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
     return audioService.subscribePlayback(setPlayback);
   }, []);
 
-  const syncScrollMetrics = () => {
-    const el = navRef.current;
-    if (!el) return;
-    const maxScroll = el.scrollWidth - el.clientWidth;
-    setCanScrollLeft(el.scrollLeft > 8);
-    setCanScrollRight(maxScroll - el.scrollLeft > 8);
+  const toggleMenu = (target: Exclude<DockSubmenu, 'none'>) => {
+    setPlayerOpen(false);
+    setOpenMenu((curr) => (curr === target ? 'none' : target));
   };
 
-  useEffect(() => {
-    syncScrollMetrics();
-    window.addEventListener('resize', syncScrollMetrics);
-    return () => window.removeEventListener('resize', syncScrollMetrics);
-  }, [mode, dockCollapsed]);
-
-  const nudgeScroll = (delta: number) => {
-    const el = navRef.current;
-    if (!el) return;
-    el.scrollBy({ left: delta, behavior: 'smooth' });
+  const runAndClose = (fn?: () => void) => {
+    setOpenMenu('none');
+    fn?.();
   };
 
   return (
     <>
-      {/* Minimal Top Bar on Desktop/Tablet (Hidden on mobile for full-screen tree view) */}
+      {/* Minimal Top Bar on Desktop/Tablet */}
       <header
         className={`hidden sm:flex fixed top-0 left-0 right-0 z-20 px-4 py-3 flex-wrap items-center justify-between gap-4 pointer-events-none transition-opacity duration-700 ${dimClass}`}
       >
@@ -197,9 +193,6 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
               Together
             </button>
           </div>
-          <span className="text-xs text-[#CFC4B0] tabular-nums whitespace-nowrap">
-            · {decorationCount} {decorationCount === 1 ? 'item' : 'items'}
-          </span>
         </div>
 
         <div className="pointer-events-auto flex items-center gap-2 bg-[#0B1F15]/88 border border-[#D4B475]/25 rounded-xl px-3.5 py-1.5 max-w-full">
@@ -220,67 +213,60 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
         </div>
       </header>
 
-      {/* Soft Whispered Scripture Line (pointer-events-none, seated cleanly above the Star topper) */}
+      {/* Scripture Whisper Pill */}
       {whisperVerse && !demoActive && !placementModeActive && (
         <div
-          aria-live="polite"
-          className="fixed top-2.5 sm:top-3 left-1/2 -translate-x-1/2 z-10 w-[min(90vw,440px)] text-center pointer-events-none transition-opacity duration-1000 px-3"
+          role="status"
+          className="fixed top-4 sm:top-16 left-1/2 -translate-x-1/2 z-10 max-w-md w-[90vw] pointer-events-none transition-opacity duration-1000"
         >
-          <p
-            className={`${
-              whisperVerse.language === 'te' ? 'font-telugu text-sm sm:text-base' : 'font-display italic text-sm sm:text-lg'
-            } text-[#F7F1E5]/95 leading-snug drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]`}
-          >
-            “{whisperVerse.text}”
-          </p>
-          <span className="block text-[11px] text-[#E5CA94] mt-0.5 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
-            {whisperVerse.reference}
-          </span>
+          <div className="rounded-xl bg-[#0B1F15]/82 border border-[#D4B475]/35 px-4 py-2 text-center shadow-lg">
+            <p className="font-display italic text-sm text-[#F7F1E5] leading-snug">
+              “{whisperVerse.text}”
+            </p>
+            <p className="text-[11px] text-[#E5CA94] mt-0.5">— {whisperVerse.reference}</p>
+          </div>
         </div>
       )}
 
-      {/* Cascade Auto-Decorate Demo Floating Controls */}
+      {/* Demo Banner */}
       {demoActive && (
-        <div
-          role="region"
-          aria-label="Auto-decorate demo controls"
-          className="fixed top-3 sm:top-16 left-2.5 sm:left-4 z-20 bg-[#112A1E]/95 border border-[#D4B475] rounded-xl px-3 py-1.5 flex items-center gap-2 shadow-xl max-w-[94vw]"
-        >
-          <Snowflake className="w-3.5 h-3.5 text-[#E5CA94] shrink-0" aria-hidden="true" />
-          <span className="text-xs font-medium text-[#F7F1E5] whitespace-nowrap">Demo</span>
+        <div className="fixed top-3 sm:top-16 left-1/2 -translate-x-1/2 z-20 bg-[#0B1F15]/92 border border-[#D4B475]/50 rounded-full px-3.5 py-1.5 flex items-center gap-2.5 shadow-xl max-w-[94vw] overflow-x-auto no-scrollbar">
+          <Sparkles className="w-3.5 h-3.5 text-[#E5CA94] shrink-0" aria-hidden="true" />
+          <span className="text-xs font-medium text-[#F7F1E5] whitespace-nowrap">
+            Preview ({decorationCount} items)
+          </span>
           {mode === 'solo' && (
             <button
               type="button"
               onClick={onApplyDemo}
-              className="px-2.5 py-1 rounded-md bg-[#A61C24] hover:bg-[#C4242E] text-[#F7F1E5] text-xs font-semibold whitespace-nowrap"
+              className="px-2.5 py-1 rounded-full bg-[#A61C24] hover:bg-[#C4242E] text-[#F7F1E5] text-xs font-semibold whitespace-nowrap"
             >
-              Keep Design
+              Keep
             </button>
           )}
           <button
             type="button"
             onClick={onReplayDemo}
-            className="px-2.5 py-1 rounded-md bg-[#D4B475] hover:bg-[#E5CA94] text-[#0B1F15] text-xs font-semibold whitespace-nowrap"
+            className="px-2 py-1 rounded-full border border-[#D4B475]/40 text-xs text-[#E5CA94] inline-flex items-center gap-1 whitespace-nowrap"
           >
-            Replay
+            <RotateCcw className="w-3 h-3" aria-hidden="true" />
+            <span>Replay</span>
           </button>
           <button
             type="button"
             onClick={onExitDemo}
-            className="px-2 py-1 rounded-md text-xs text-[#CFC4B0] hover:text-[#F7F1E5] whitespace-nowrap"
+            className="px-2 py-1 rounded-full text-xs text-[#CFC4B0] hover:text-[#F7F1E5] whitespace-nowrap"
           >
             Exit
           </button>
         </div>
       )}
 
-      {/* Tap-to-place prompt banner when placing manually on tree */}
+      {/* Tap-to-place prompt banner */}
       {placementModeActive && !demoActive && (
         <div className="fixed top-3 sm:top-16 left-1/2 -translate-x-1/2 z-20 bg-[#112A1E] border border-[#D4B475] rounded-xl px-4 py-2 flex items-center gap-3 shadow-lg">
           <Star className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
-          <span className="text-xs text-[#F7F1E5]">
-            Tap a branch tip or floor under tree
-          </span>
+          <span className="text-xs text-[#F7F1E5]">Tap a branch tip or floor under tree</span>
           <button
             type="button"
             onClick={onCancelPlacement}
@@ -291,10 +277,10 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
         </div>
       )}
 
-      {/* Compact Mini Music Player Popover above Speaker Icon */}
+      {/* Compact Mini Music Player Popover */}
       {playerOpen && !dockCollapsed && (
         <div
-          className="fixed bottom-16 right-3 sm:right-6 z-30 w-64 rounded-2xl bg-[#0B1F15]/95 border border-[#D4B475]/45 p-3 shadow-2xl text-[#F7F1E5] space-y-2"
+          className="fixed bottom-20 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:right-auto z-30 w-64 rounded-2xl bg-[#0B1F15]/95 border border-[#D4B475]/45 p-3 shadow-2xl text-[#F7F1E5] space-y-2"
           role="region"
           aria-label="Music player"
         >
@@ -374,10 +360,228 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
         </div>
       )}
 
-      {/* Left-Side Small Snowflake Hide/Show Toggle (Clear of base gifts under the tree!) */}
+      {/* Instagram-Style Submenu Popovers */}
+      {openMenu !== 'none' && !dockCollapsed && (
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-30 w-[min(92vw,340px)] rounded-2xl bg-[#0B1F15]/96 border border-[#D4B475]/45 p-2.5 shadow-2xl text-[#F7F1E5] space-y-2">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#D4B475]">
+              {openMenu === 'studio'
+                ? 'Tree & Light Studio'
+                : openMenu === 'faith'
+                  ? 'Devotional & Faith'
+                  : openMenu === 'share'
+                    ? 'AR & Sharing'
+                    : 'Room & Settings'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setOpenMenu('none')}
+              aria-label="Close submenu"
+              className="w-6 h-6 rounded-md flex items-center justify-center text-[#CFC4B0] hover:text-[#F7F1E5]"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {openMenu === 'studio' && (
+              <>
+                <button
+                  type="button"
+                  onClick={onLightTree}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <Flame className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>Light Colors</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onCycleLightAnim?.()}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <Sparkles className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>Light Motion</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onCycleLightPattern?.()}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <Star className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>Light Pattern</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onFollowTrain?.()}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <TrainFront className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>Follow Train</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runAndClose(onStartDemo)}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <Sparkles className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
+                  <span>Random Demo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runAndClose(onResetCamera)}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <RotateCcw className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>Reset View</span>
+                </button>
+                {canUndo && (
+                  <button
+                    type="button"
+                    onClick={onUndo}
+                    className="col-span-2 flex items-center justify-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2 text-xs font-medium border border-[#D4B475]/20"
+                  >
+                    <Undo2 className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
+                    <span>Undo Last Ornament</span>
+                  </button>
+                )}
+              </>
+            )}
+
+            {openMenu === 'faith' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => runAndClose(onOpenBible)}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <BookOpen className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>Verses &amp; Meaning</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runAndClose(onOpenStarMap)}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <Compass className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>Star Map (25d)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runAndClose(onOpenJournal)}
+                  className="col-span-2 flex items-center justify-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <HeartHandshake className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>Prayer &amp; Memory Journal</span>
+                </button>
+              </>
+            )}
+
+            {openMenu === 'share' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => runAndClose(onOpenArStudio)}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <Aperture className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>AR Camera</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runAndClose(onOpenSnapshots)}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <Camera className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>Capture Card</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runAndClose(onOpenChurchShare)}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <Church className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>Church Mode</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runAndClose(onShareLink)}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <Share2 className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>Share Link</span>
+                </button>
+              </>
+            )}
+
+            {openMenu === 'more' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu('none');
+                    if (mode === 'solo') {
+                      onSwitchMode('together');
+                    }
+                    onOpenConnect();
+                  }}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <Users className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>{connectionState === 'connected' ? 'Room & Mic' : 'Together Room'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu('none');
+                    setPlayerOpen((v) => !v);
+                  }}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  {soundMuted ? (
+                    <VolumeX className="w-4 h-4 text-[#CFC4B0]" aria-hidden="true" />
+                  ) : (
+                    <Volume2 className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  )}
+                  <span>Music Player</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runAndClose(onOpenSettings)}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <Settings className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>Settings &amp; Themes</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runAndClose(onLockApp)}
+                  className="flex items-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2.5 text-xs font-medium border border-[#D4B475]/20"
+                >
+                  <Lock className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+                  <span>Lock PIN</span>
+                </button>
+                {mode === 'together' && (
+                  <button
+                    type="button"
+                    onClick={() => runAndClose(() => onSwitchMode('solo'))}
+                    className="col-span-2 flex items-center justify-center gap-2 rounded-xl bg-[#0B1F15] hover:bg-[#173828] px-3 py-2 text-xs font-medium border border-[#D4B475]/25 text-[#CFC4B0]"
+                  >
+                    <span>Switch to Solo Sanctuary</span>
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Left-Side Snowflake Hide/Show Toggle */}
       <button
         type="button"
-        onClick={onToggleDock}
+        onClick={() => {
+          setOpenMenu('none');
+          setPlayerOpen(false);
+          onToggleDock();
+        }}
         className={`fixed bottom-3 left-2.5 sm:left-4 z-30 w-10 h-10 rounded-full bg-[#0B1F15]/92 border border-[#D4B475]/45 text-[#E5CA94] hover:text-[#F7F1E5] hover:border-[#D4B475] shadow-xl flex items-center justify-center transition-all duration-500 ${dimClass}`}
         aria-expanded={!dockCollapsed}
         aria-label={dockCollapsed ? 'Show tree controls' : 'Hide tree controls'}
@@ -389,304 +593,117 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
         />
       </button>
 
-      {/* Collapsible Touch Horizontal Scroll Bottom Dock */}
-      <div
-        className={`fixed bottom-2.5 sm:bottom-3 left-14 right-2.5 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-20 flex flex-col items-center pointer-events-none transition-all duration-500 ${dimClass} ${
-          dockCollapsed ? 'translate-y-24 opacity-0' : 'translate-y-0 opacity-100'
+      {/* Instagram-Style Fixed 5-Tab Bottom Bar (No Horizontal Slider) */}
+      <nav
+        aria-label="Primary navigation"
+        className={`fixed bottom-2.5 sm:bottom-3 left-14 right-2.5 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-20 sm:w-[440px] transition-all duration-500 ${dimClass} ${
+          dockCollapsed ? 'translate-y-24 opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
         }`}
-        style={{
-          maxWidth: 'min(calc(100vw - 68px), 1180px)',
-        }}
       >
-        <div className="pointer-events-auto relative w-full bg-[#0B1F15]/92 border border-[#D4B475]/35 rounded-2xl px-1.5 sm:px-2 py-1.5 shadow-2xl flex items-center">
-          {canScrollLeft && (
-            <button
-              type="button"
-              onClick={() => nudgeScroll(-160)}
-              className="sm:hidden shrink-0 w-6 h-8 mr-0.5 rounded-lg bg-[#112A1E]/95 text-[#E5CA94] flex items-center justify-center border border-[#D4B475]/25"
-              aria-label="Scroll tools left"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          )}
-          <nav
-            ref={navRef}
-            onScroll={syncScrollMetrics}
-            aria-label="Tree decoration toolbar"
-            className="no-scrollbar flex-1 flex items-center gap-1 overflow-x-auto touch-pan-x snap-x snap-proximity scroll-smooth"
-            style={{ WebkitOverflowScrolling: 'touch' }}
+        <div className="bg-[#0B1F15]/94 border border-[#D4B475]/35 rounded-2xl px-1.5 py-1.5 shadow-2xl grid grid-cols-5 gap-1 items-center">
+          <button
+            type="button"
+            onClick={() => runAndClose(onOpenCollection)}
+            className="h-11 rounded-xl bg-[#A61C24] text-[#F7F1E5] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold hover:bg-[#C4242E] transition-colors"
+            aria-label="Decorate tree"
           >
-            {/* Mobile-only clean non-overlapping mode toggle inside slider */}
-            <div
-              className="sm:hidden flex items-center bg-[#112A1E] border border-[#D4B475]/25 rounded-xl p-0.5 shrink-0"
-              role="group"
-              aria-label="Sanctuary mode switcher"
-            >
+            <Plus className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
+            <span>Decorate</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleMenu('studio')}
+            className={`h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+              openMenu === 'studio'
+                ? 'bg-[#173828] text-[#E5CA94] border border-[#D4B475]/45'
+                : 'text-[#F7F1E5] hover:bg-[#173828]/70'
+            }`}
+            aria-expanded={openMenu === 'studio'}
+          >
+            <Sparkles className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
+            <span>Studio</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleMenu('faith')}
+            className={`h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+              openMenu === 'faith'
+                ? 'bg-[#173828] text-[#E5CA94] border border-[#D4B475]/45'
+                : 'text-[#F7F1E5] hover:bg-[#173828]/70'
+            }`}
+            aria-expanded={openMenu === 'faith'}
+          >
+            <BookOpen className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
+            <span>Faith</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleMenu('share')}
+            className={`h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+              openMenu === 'share'
+                ? 'bg-[#173828] text-[#E5CA94] border border-[#D4B475]/45'
+                : 'text-[#F7F1E5] hover:bg-[#173828]/70'
+            }`}
+            aria-expanded={openMenu === 'share'}
+          >
+            <Camera className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
+            <span>Share</span>
+          </button>
+
+          {connectionState === 'connected' && onToggleVoice ? (
+            <div className="h-11 rounded-xl flex items-center justify-center gap-1">
               <button
                 type="button"
-                onClick={() => onSwitchMode('solo')}
-                className={`px-2 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap ${
-                  mode === 'solo' ? 'bg-[#A61C24] text-[#F7F1E5]' : 'text-[#CFC4B0]'
+                onClick={onToggleVoice}
+                aria-label={voiceState?.active && !voiceState?.muted ? 'Mute mic' : 'Enable mic'}
+                className={`flex-1 h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
+                  voiceState?.active && !voiceState?.muted
+                    ? 'bg-[#A61C24] text-[#F7F1E5]'
+                    : 'text-[#E5CA94] hover:bg-[#173828]/70'
                 }`}
               >
-                Solo
+                {voiceState?.active && !voiceState?.muted ? (
+                  <Mic className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <MicOff className="w-4 h-4" aria-hidden="true" />
+                )}
+                <span>Mic</span>
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  onSwitchMode('together');
-                  onOpenConnect();
-                }}
-                className={`px-2 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap ${
-                  mode === 'together' ? 'bg-[#A61C24] text-[#F7F1E5]' : 'text-[#CFC4B0]'
+                onClick={() => toggleMenu('more')}
+                aria-label="More options"
+                className={`w-7 h-11 rounded-xl flex items-center justify-center ${
+                  openMenu === 'more' ? 'bg-[#173828] text-[#E5CA94]' : 'text-[#CFC4B0]'
                 }`}
               >
-                Together
+                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>
-
-            {mode === 'together' && (
-              <div className="sm:hidden flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={onOpenConnect}
-                  aria-label="Room and partner pairing"
-                  title="Room & Members"
-                  className="h-[38px] px-2.5 rounded-xl bg-[#173828] border border-[#D4B475]/45 text-[#E5CA94] flex items-center gap-1 text-[11px] font-medium whitespace-nowrap"
-                >
-                  <Users className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{connectionState === 'connected' ? 'Room' : 'Pair'}</span>
-                </button>
-                {connectionState === 'connected' && onToggleVoice && (
-                  <button
-                    type="button"
-                    onClick={onToggleVoice}
-                    aria-label={voiceState?.active && !voiceState?.muted ? 'Mute mic' : 'Enable mic'}
-                    className={`h-[38px] w-[38px] rounded-xl border flex items-center justify-center ${
-                      voiceState?.active && !voiceState?.muted
-                        ? 'bg-[#A61C24] border-[#E5CA94]/50 text-[#F7F1E5]'
-                        : 'bg-[#173828] border-[#D4B475]/40 text-[#E5CA94]'
-                    }`}
-                  >
-                    {voiceState?.active && !voiceState?.muted ? (
-                      <Mic className="w-4 h-4" aria-hidden="true" />
-                    ) : (
-                      <MicOff className="w-4 h-4" aria-hidden="true" />
-                    )}
-                  </button>
-                )}
-              </div>
-            )}
-
+          ) : (
             <button
               type="button"
-              onClick={onOpenCollection}
-              className="relative h-[38px] sm:min-h-[42px] px-2.5 sm:px-3 rounded-xl bg-[#A61C24] text-[#F7F1E5] font-semibold text-xs flex items-center gap-1.5 hover:bg-[#C4242E] transition-colors shrink-0 whitespace-nowrap"
-              aria-label="Decorate tree"
-            >
-              <Plus className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
-              <span>Decorate</span>
-              {mode === 'together' && (
-                <span
-                  aria-label={`${creditsRemaining} shared credits`}
-                  className="ml-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#D4B475] text-[#0B1F15] text-[10px] font-bold leading-[16px] text-center tabular-nums"
-                >
-                  {creditsRemaining}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={demoActive ? onReplayDemo : onStartDemo}
-              className={`h-[38px] sm:min-h-[42px] px-2.5 rounded-xl font-medium text-xs flex items-center justify-center gap-1.5 transition-colors shrink-0 whitespace-nowrap ${
-                demoActive
-                  ? 'bg-[#D4B475] text-[#0B1F15]'
-                  : 'text-[#E5CA94] hover:bg-[#173828]'
+              onClick={() => toggleMenu('more')}
+              className={`h-11 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+                openMenu === 'more'
+                  ? 'bg-[#173828] text-[#E5CA94] border border-[#D4B475]/45'
+                  : 'text-[#F7F1E5] hover:bg-[#173828]/70'
               }`}
-              aria-label="Run cascade auto-decorate demo"
-              title="Auto-Decorate Demo"
+              aria-expanded={openMenu === 'more'}
             >
-              <Star className="w-4 h-4" aria-hidden="true" />
-              <span>Demo</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onLightTree}
-              className={`h-[38px] sm:min-h-[42px] px-2.5 rounded-xl font-medium text-xs flex items-center justify-center gap-1.5 transition-colors shrink-0 whitespace-nowrap ${
-                christmasEveLit
-                  ? 'bg-[#D4B475]/20 text-[#E5CA94]'
-                  : 'text-[#F7F1E5] hover:bg-[#173828]'
-              }`}
-              aria-label="Light the tree ceremony"
-              title="Light the Tree"
-            >
-              <Flame className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
-              <span className="hidden lg:inline">Light</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenStarMap}
-              className="h-[38px] sm:min-h-[42px] px-2.5 rounded-xl text-[#F7F1E5] hover:bg-[#173828] flex items-center justify-center gap-1.5 text-xs transition-colors shrink-0 whitespace-nowrap"
-              aria-label="Bethlehem Star Journey Day Map"
-              title="Bethlehem Star Journey Map"
-            >
-              <Compass className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
-              <span className="hidden xl:inline">Star Map</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenArStudio}
-              className="h-[38px] sm:min-h-[42px] px-2.5 rounded-xl text-[#F7F1E5] hover:bg-[#173828] flex items-center justify-center gap-1.5 text-xs transition-colors shrink-0 whitespace-nowrap"
-              aria-label="Open WebAR and WebXR Photo Studio"
-              title="WebAR & Day Post Studio"
-            >
-              <Aperture className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
-              <span className="hidden lg:inline">AR Cam</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onUndo}
-              disabled={!canUndo || demoActive}
-              className="w-[34px] h-[38px] sm:w-[38px] sm:min-h-[42px] rounded-xl text-[#F7F1E5] hover:bg-[#173828] disabled:opacity-35 flex items-center justify-center transition-colors shrink-0"
-              aria-label="Undo latest decoration action"
-              title="Undo"
-            >
-              <Undo2 className="w-4 h-4" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={onRedo}
-              disabled={!canRedo || demoActive}
-              className="w-[34px] h-[38px] sm:w-[38px] sm:min-h-[42px] rounded-xl text-[#F7F1E5] hover:bg-[#173828] disabled:opacity-35 flex items-center justify-center transition-colors shrink-0"
-              aria-label="Redo undone decoration action"
-              title="Redo"
-            >
-              <Redo2 className="w-4 h-4" aria-hidden="true" />
-            </button>
-
-            <div className="w-px h-5 bg-[#D4B475]/20 mx-0.5 shrink-0" aria-hidden="true" />
-
-            <button
-              type="button"
-              onClick={onOpenJournal}
-              className="h-[38px] sm:min-h-[42px] px-2.5 rounded-xl text-[#F7F1E5] hover:bg-[#173828] flex items-center justify-center gap-1.5 text-xs transition-colors shrink-0 whitespace-nowrap"
-              aria-label="Open Christmas journal and private chat"
-              title="Journal & Chat"
-            >
-              <HeartHandshake className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
-              <span className="hidden md:inline">Journal</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenBible}
-              className="h-[38px] sm:min-h-[42px] px-2.5 rounded-xl text-[#F7F1E5] hover:bg-[#173828] flex items-center justify-center gap-1.5 text-xs transition-colors shrink-0 whitespace-nowrap"
-              aria-label="Open Christmas Bible verses"
-              title="Scripture"
-            >
-              <BookOpen className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
-              <span className="hidden md:inline">Verses</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenSnapshots}
-              className="h-[38px] sm:min-h-[42px] px-2.5 rounded-xl text-[#F7F1E5] hover:bg-[#173828] flex items-center justify-center gap-1.5 text-xs transition-colors shrink-0 whitespace-nowrap"
-              aria-label="Capture JPG snapshot or view keepsakes"
-              title="Capture JPG & Keepsakes"
-            >
-              <Camera className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
-              <span className="hidden md:inline">Capture</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenChurchShare}
-              className="h-[38px] sm:min-h-[42px] px-2.5 rounded-xl text-[#F7F1E5] hover:bg-[#173828] flex items-center justify-center gap-1.5 text-xs transition-colors shrink-0 whitespace-nowrap"
-              aria-label="Church sharing, QR poster, and Sanctuary mode"
-              title="Church Share & Sanctuary"
-            >
-              <Church className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
-              <span className="hidden lg:inline">Church</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onShareLink}
-              className="h-[38px] sm:min-h-[42px] px-2.5 rounded-xl text-[#F7F1E5] hover:bg-[#173828] flex items-center justify-center gap-1.5 text-xs transition-colors shrink-0 whitespace-nowrap"
-              aria-label="Share Christmas tree link"
-              title="Share App Link"
-            >
-              <Share2 className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
-            </button>
-
-            {mode === 'together' && (
-              <button
-                type="button"
-                onClick={onOpenConnect}
-                className="h-[38px] sm:min-h-[42px] px-2.5 rounded-xl text-[#F7F1E5] hover:bg-[#173828] flex items-center justify-center gap-1.5 text-xs transition-colors shrink-0 whitespace-nowrap"
-                aria-label="Partner connection pairing"
-                title="Pair Partner"
-              >
+              {mode === 'together' ? (
                 <Users className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
-                <span className="hidden lg:inline">Connect</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setPlayerOpen((v) => !v)}
-              className={`w-[34px] h-[38px] sm:w-[38px] sm:min-h-[42px] rounded-xl text-[#F7F1E5] hover:bg-[#173828] flex items-center justify-center transition-colors shrink-0 ${
-                playerOpen ? 'bg-[#173828] ring-1 ring-[#D4B475]/50' : ''
-              }`}
-              aria-label="Toggle music player"
-              title="Music Player"
-            >
-              {soundMuted ? (
-                <VolumeX className="w-4 h-4 text-[#CFC4B0]" aria-hidden="true" />
               ) : (
-                <Volume2 className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
+                <SlidersHorizontal className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="w-[34px] h-[38px] sm:w-[38px] sm:min-h-[42px] rounded-xl text-[#F7F1E5] hover:bg-[#173828] flex items-center justify-center transition-colors shrink-0"
-              aria-label="Open settings and backups"
-              title="Settings"
-            >
-              <Settings className="w-4 h-4 text-[#CFC4B0]" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={onLockApp}
-              className="w-[34px] h-[38px] sm:w-[38px] sm:min-h-[42px] rounded-xl text-[#F7F1E5] hover:bg-[#173828] flex items-center justify-center transition-colors shrink-0"
-              aria-label="Lock app with PIN"
-              title="Lock"
-            >
-              <Lock className="w-4 h-4 text-[#CFC4B0]" aria-hidden="true" />
-            </button>
-          </nav>
-          {canScrollRight && (
-            <button
-              type="button"
-              onClick={() => nudgeScroll(160)}
-              className="sm:hidden shrink-0 w-6 h-8 ml-0.5 rounded-lg bg-[#112A1E]/95 text-[#E5CA94] flex items-center justify-center border border-[#D4B475]/25"
-              aria-label="Scroll tools right"
-            >
-              <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{mode === 'together' ? 'Room' : 'More'}</span>
             </button>
           )}
         </div>
-      </div>
+      </nav>
     </>
   );
 };

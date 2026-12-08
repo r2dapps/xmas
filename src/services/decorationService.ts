@@ -94,6 +94,27 @@ export const ORNAMENT_CATALOG: OrnamentCatalogItem[] = [
     supportsColorVariant: false,
   },
   {
+    type: 'candy_cane',
+    label: 'Candy Cane',
+    description: 'Peppermint striped cane',
+    defaultScale: 1,
+    supportsColorVariant: true,
+  },
+  {
+    type: 'snowflake_crystal',
+    label: 'Crystal Snowflake',
+    description: '6-point winter ice star',
+    defaultScale: 1,
+    supportsColorVariant: true,
+  },
+  {
+    type: 'stocking',
+    label: 'Holiday Stocking',
+    description: 'Velvet stocking with cuff',
+    defaultScale: 1,
+    supportsColorVariant: true,
+  },
+  {
     type: 'gift_box',
     label: 'Wrapped Gift',
     description: 'Parcel under the tree',
@@ -208,6 +229,77 @@ export function createDecorationRecord(params: {
  * Generates an inspiring designer showcase set for the Cascade Auto-Decorate Demo:
  * ornaments attach to branch tips across the full height, paired with multi-sized gifts & gift cards under the tree.
  */
+export function generateRandomDemoDecorations(
+  actorId: string,
+  actorName: string,
+  memoryDate: string,
+): Decoration[] {
+  const treeTypes: OrnamentType[] = [
+    'gold_ball',
+    'silver_ball',
+    'poinsettia',
+    'pinecone',
+    'bell',
+    'ribbon_bow',
+    'star',
+    'fairy_lights',
+    'personalized_locket',
+    'angel',
+    'candy_cane',
+    'snowflake_crystal',
+    'stocking',
+  ];
+  const variants: OrnamentColorVariant[] = ['gold', 'crimson', 'silver', 'ivory', 'forest'];
+  const sizes: GiftSize[] = ['small', 'medium', 'large'];
+  const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+
+  const now = Date.now();
+  const count = 42;
+  const treeItems: Decoration[] = Array.from({ length: count }, (_, i) => {
+    const slot = getBranchTipSlot(Math.floor(Math.random() * 48) + i);
+    const t = pick(treeTypes);
+    return createDecorationRecord({
+      type: t,
+      position: slot.position,
+      rotation: slot.rotation,
+      scale: 0.95 + Math.random() * 0.35,
+      colorVariant: pick(variants),
+      message: 'Random holiday preview',
+      memoryDate,
+      authorName: actorName,
+      authorId: actorId,
+      now: now + i,
+    });
+  });
+
+  const groundItems: Decoration[] = Array.from({ length: 16 }, (_, i) => {
+    const sz = pick(sizes);
+    const scale = GIFT_SIZE_SCALES[sz];
+    const angle = (i / 16) * Math.PI * 2 + Math.random() * 0.3;
+    const radius = 1.35 + Math.random() * 0.85;
+    const type = i % 3 === 0 ? 'gift_card' : 'gift_box';
+    return createDecorationRecord({
+      type,
+      position: {
+        x: Number((Math.cos(angle) * radius).toFixed(3)),
+        y: Number(((type === 'gift_card' ? 0.14 : 0.2) * scale).toFixed(3)),
+        z: Number((Math.sin(angle) * radius).toFixed(3)),
+      },
+      rotation: { x: 0, y: Number((-angle + Math.PI / 2).toFixed(3)), z: 0 },
+      scale,
+      colorVariant: pick(variants),
+      giftSize: sz,
+      message: 'Festive gift',
+      memoryDate,
+      authorName: actorName,
+      authorId: actorId,
+      now: now + 100 + i,
+    });
+  });
+
+  return [...treeItems, ...groundItems];
+}
+
 export function generateCascadeDemoDecorations(
   actorId: string,
   actorName: string,

@@ -46,14 +46,10 @@ export const ConnectionStatus: React.FC<ConnectionStatusProps> = ({
     <div className="flex flex-col items-start sm:items-end gap-1">
       <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 sm:gap-3 text-xs">
         <span
-          className="inline-flex items-center gap-1.5 text-[#F7F1E5] font-mono-tabular whitespace-nowrap"
-          title={`Next decoration refresh: ${nextRefreshFormatted}`}
+          className="inline-flex items-center gap-1.5 text-[#E5CA94] whitespace-nowrap"
+          title="Unlimited shared ornaments & gifts"
         >
-          <Clock className="w-3.5 h-3.5 text-[#D4B475]" aria-hidden="true" />
-          <span>
-            {creditsRemaining}/{maxCredits} · {countdownText}
-          </span>
-          <span className="hidden md:inline text-[#CFC4B0]">· {nextRefreshFormatted}</span>
+          <span>Together</span>
         </span>
 
         <span aria-hidden="true" className="text-[#D4B475]/40">

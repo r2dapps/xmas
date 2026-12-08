@@ -1,8 +1,11 @@
 import * as THREE from 'three';
+import { GroundTheme } from '../../types/christmas';
 
 export interface WinterVillageHandles {
   group: THREE.Group;
   update: (elapsed: number, christmasEveLit: boolean) => void;
+  updateGroundTheme: (theme: GroundTheme) => void;
+  getTrainPose: (outCamPos: THREE.Vector3, outLookAt: THREE.Vector3, trainIndex?: number) => void;
   dispose: () => void;
 }
 
@@ -652,8 +655,42 @@ export function buildWinterVillage(): WinterVillageHandles {
   signpost.add(signPostPole, plankA, plankB);
   group.add(signpost);
 
+  const GROUND_PALETTES: Record<GroundTheme, { valley: number; plaza: number }> = {
+    christmas_plaza: { valley: 0xd9e1dc, plaza: 0x2f3b35 },
+    snow_meadow: { valley: 0xeef4f8, plaza: 0xc8d9e2 },
+    starlight_ice: { valley: 0xb7d4ec, plaza: 0x243b55 },
+    candlelit_village: { valley: 0xdfd2be, plaza: 0x4b3626 },
+  };
+
+  let lastTrainAngle = 0;
+
   return {
     group,
+    updateGroundTheme: (theme: GroundTheme) => {
+      const pal = GROUND_PALETTES[theme] ?? GROUND_PALETTES.christmas_plaza;
+      valleyMat.color.setHex(pal.valley);
+      plazaStoneMat.color.setHex(pal.plaza);
+    },
+    getTrainPose: (outCamPos: THREE.Vector3, outLookAt: THREE.Vector3, trainIndex = 0) => {
+      if (trainIndex === 1) {
+        const vx = viaductTrainGroup.position.x;
+        outCamPos.set(vx - 3.6, 4.95, -13.4);
+        outLookAt.set(vx + 1.2, 3.85, -17.5);
+        return;
+      }
+      const behindAngle = lastTrainAngle - 0.34;
+      const aheadAngle = lastTrainAngle + 0.38;
+      outCamPos.set(
+        Math.cos(behindAngle) * (trackRadius + 1.85),
+        1.55,
+        Math.sin(behindAngle) * (trackRadius + 1.85),
+      );
+      outLookAt.set(
+        Math.cos(aheadAngle) * trackRadius,
+        0.65,
+        Math.sin(aheadAngle) * trackRadius,
+      );
+    },
     update: (elapsed: number, christmasEveLit: boolean) => {
       const flicker = 1.9 + Math.sin(elapsed * 3.1) * 0.18 + (christmasEveLit ? 0.55 : 0);
       warmWindowMat.emissiveIntensity = flicker;
@@ -675,6 +712,7 @@ export function buildWinterVillage(): WinterVillageHandles {
       });
 
       const baseAngle = elapsed * 0.16;
+      lastTrainAngle = baseAngle;
       trainCars.forEach((car, idx) => {
         const a = baseAngle - idx * 0.135;
         car.position.set(Math.cos(a) * trackRadius, 0.05, Math.sin(a) * trackRadius);

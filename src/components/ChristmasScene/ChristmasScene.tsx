@@ -8,8 +8,11 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   Decoration,
+  GroundTheme,
+  LightAnimationMode,
   LightColorTheme,
   LightingPreset,
+  LightPatternDesign,
   SnowfallIntensity,
   TreeVariant,
   Vector3Tuple,
@@ -21,7 +24,7 @@ import { buildChristmasTree } from './treeBuilder';
 import { buildSkyAtmosphere } from './skyAtmosphere';
 import { buildWinterVillage } from './winterVillage';
 
-export type CameraPreset = 'default' | 'closeup' | 'top_star' | 'base_gifts';
+export type CameraPreset = 'default' | 'closeup' | 'top_star' | 'base_gifts' | 'train_follow';
 
 export interface ScreenPosition {
   x: number;
@@ -30,8 +33,11 @@ export interface ScreenPosition {
 
 export interface ChristmasSceneProps {
   treeVariant: TreeVariant;
+  groundTheme?: GroundTheme;
   lightingPreset: LightingPreset;
   lightColorTheme?: LightColorTheme;
+  lightAnimation?: LightAnimationMode;
+  lightPattern?: LightPatternDesign;
   christmasEveLit: boolean;
   snowfall: SnowfallIntensity;
   autoRotate: boolean;
@@ -160,8 +166,11 @@ const _pointerNdc = new THREE.Vector2();
 
 export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   treeVariant,
+  groundTheme = 'christmas_plaza',
   lightingPreset,
   lightColorTheme = 'warm_gold',
+  lightAnimation = 'twinkle',
+  lightPattern = 'spiral',
   christmasEveLit,
   snowfall,
   autoRotate,
@@ -186,6 +195,8 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     treeVariant,
     lightingPreset,
     lightColorTheme,
+    lightAnimation,
+    lightPattern,
     christmasEveLit,
     snowfall,
     autoRotate,
@@ -203,6 +214,8 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     treeVariant,
     lightingPreset,
     lightColorTheme,
+    lightAnimation,
+    lightPattern,
     christmasEveLit,
     snowfall,
     autoRotate,
@@ -222,6 +235,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   >(null);
   const cameraMoveRef = useRef<((preset: CameraPreset) => void) | null>(null);
   const variantUpdateRef = useRef<((variant: TreeVariant) => void) | null>(null);
+  const groundThemeUpdateRef = useRef<((theme: GroundTheme) => void) | null>(null);
   const lightingUpdateRef = useRef<((preset: LightingPreset) => void) | null>(null);
   const arModeUpdateRef = useRef<((active: boolean) => void) | null>(null);
   const demoDropStartRef = useRef<(() => void) | null>(null);
@@ -550,6 +564,11 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
       tree.updateVariant(variant);
     };
 
+    groundThemeUpdateRef.current = (theme: GroundTheme) => {
+      winterVillage.updateGroundTheme(theme);
+    };
+    winterVillage.updateGroundTheme(groundTheme);
+
     lightingUpdateRef.current = (preset: LightingPreset) => {
       const cfg = LIGHTING_CONFIGS[preset];
       if (!propsRef.current.arModeActive) {
@@ -599,11 +618,21 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     arModeUpdateRef.current = applyArMode;
     applyArMode(propsRef.current.arModeActive);
 
-    // Smooth camera preset transition
+    // Smooth camera preset transition & dual-train follow mode
     let cameraAnimating = false;
+    let trainFollowActive = false;
+    let trainFollowIndex = 1;
     const startCameraPreset = (preset: CameraPreset) => {
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
+      if (preset === 'train_follow') {
+        trainFollowIndex = trainFollowActive ? (trainFollowIndex === 0 ? 1 : 0) : 0;
+        trainFollowActive = true;
+        jibStartMs = null;
+        cameraAnimating = false;
+        return;
+      }
+      trainFollowActive = false;
       if (preset === 'closeup') {
         _camTargetPos.set(0.4, 2.9, 4.4);
         _camTargetLook.set(0, 2.85, 0);
@@ -625,6 +654,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     const onControlStart = () => {
       cameraAnimating = false;
       jibStartMs = null;
+      trainFollowActive = false;
     };
     controls.addEventListener('start', onControlStart);
 
@@ -844,6 +874,8 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
         elapsed,
         lightRamp * bloomScale,
         propsRef.current.lightColorTheme,
+        propsRef.current.lightAnimation,
+        propsRef.current.lightPattern,
       );
       snow.update(dt, elapsed, propsRef.current.snowfall);
     };
@@ -867,6 +899,14 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
           activeJibPosCurve.getPointAt(t, camera.position);
           activeJibLookCurve.getPointAt(t, controls.target);
         }
+      } else if (trainFollowActive && !propsRef.current.arModeActive) {
+        winterVillage.getTrainPose(_camTargetPos, _camTargetLook, trainFollowIndex);
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, _camTargetPos.x, 4.5, dt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, _camTargetPos.y, 4.5, dt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, _camTargetPos.z, 4.5, dt);
+        controls.target.x = THREE.MathUtils.damp(controls.target.x, _camTargetLook.x, 5, dt);
+        controls.target.y = THREE.MathUtils.damp(controls.target.y, _camTargetLook.y, 5, dt);
+        controls.target.z = THREE.MathUtils.damp(controls.target.z, _camTargetLook.z, 5, dt);
       } else if (cameraAnimating) {
         camera.position.x = THREE.MathUtils.damp(camera.position.x, _camTargetPos.x, 5, dt);
         camera.position.y = THREE.MathUtils.damp(camera.position.y, _camTargetPos.y, 5, dt);
@@ -1055,6 +1095,10 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   useEffect(() => {
     variantUpdateRef.current?.(treeVariant);
   }, [treeVariant]);
+
+  useEffect(() => {
+    groundThemeUpdateRef.current?.(groundTheme);
+  }, [groundTheme]);
 
   useEffect(() => {
     lightingUpdateRef.current?.(lightingPreset);

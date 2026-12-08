@@ -96,15 +96,10 @@ export function useDecorations(params: {
       rotation?: Vector3Tuple;
     }): Promise<{ ok: boolean; error?: string; decoration?: Decoration }> => {
       const txId = `place_${crypto.randomUUID()}`;
-      let nextAvailability: AvailabilityState | undefined;
-
-      if (mode === 'together') {
-        const creditRes = consumeDecorationCredit(availability, txId);
-        if (!creditRes.allowed) {
-          return { ok: false, error: creditRes.reason };
-        }
-        nextAvailability = creditRes.nextState;
-      }
+      const nextAvailability: AvailabilityState | undefined = undefined;
+      void txId;
+      void availability;
+      void consumeDecorationCredit;
 
       const resolvedScale =
         input.scale ?? (input.giftSize ? GIFT_SIZE_SCALES[input.giftSize] : 1);
@@ -153,7 +148,7 @@ export function useDecorations(params: {
       patch: Partial<
         Pick<
           Decoration,
-          'position' | 'rotation' | 'scale' | 'message' | 'memoryDate' | 'colorVariant' | 'giftSize' | 'isPrivateWish'
+          'position' | 'rotation' | 'scale' | 'message' | 'notes' | 'memoryDate' | 'colorVariant' | 'giftSize' | 'isPrivateWish'
         >
       >,
     ) => {

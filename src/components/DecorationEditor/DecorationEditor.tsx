@@ -10,7 +10,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { Decoration, GiftSize, OrnamentColorVariant } from '../../types/christmas';
+import { Decoration, GiftSize, OrnamentColorVariant, OrnamentNote } from '../../types/christmas';
 import {
   GIFT_SIZE_SCALES,
   isGroundPlacementType,
@@ -23,13 +23,22 @@ interface DecorationEditorProps {
   decoration: Decoration | null;
   anchorPos: ScreenPosition | null;
   displayTimezone: string;
+  currentAuthorId?: string;
+  currentAuthorName?: string;
   onClose: () => void;
   onUpdate: (
     id: string,
     patch: Partial<
       Pick<
         Decoration,
-        'position' | 'rotation' | 'scale' | 'colorVariant' | 'giftSize' | 'message' | 'memoryDate'
+        | 'position'
+        | 'rotation'
+        | 'scale'
+        | 'colorVariant'
+        | 'giftSize'
+        | 'message'
+        | 'notes'
+        | 'memoryDate'
       >
     >,
   ) => void;
@@ -48,6 +57,8 @@ export const DecorationEditor: React.FC<DecorationEditorProps> = ({
   decoration,
   anchorPos,
   displayTimezone,
+  currentAuthorId = 'local',
+  currentAuthorName = 'Beloved',
   onClose,
   onUpdate,
   onDelete,
@@ -59,7 +70,7 @@ export const DecorationEditor: React.FC<DecorationEditorProps> = ({
 
   useEffect(() => {
     if (decoration) {
-      setMessage(decoration.message);
+      setMessage('');
       setMemoryDate(decoration.memoryDate);
       setConfirmDelete(false);
     }
@@ -389,13 +400,41 @@ export const DecorationEditor: React.FC<DecorationEditorProps> = ({
           />
         </div>
 
+        {/* Shared Notes Thread (Both partners' notes under this ornament) */}
+        {(() => {
+          const existingNotes: OrnamentNote[] =
+            decoration.notes && decoration.notes.length > 0
+              ? decoration.notes
+              : decoration.message?.trim()
+                ? [
+                    {
+                      id: 'initial',
+                      authorId: decoration.authorId,
+                      authorName: decoration.authorName,
+                      text: decoration.message,
+                      createdAt: decoration.createdAt,
+                    },
+                  ]
+                : [];
+          return existingNotes.length > 0 ? (
+            <div className="space-y-1 max-h-24 overflow-y-auto rounded-lg bg-[#0B1F15]/80 border border-[#D4B475]/20 p-2">
+              {existingNotes.map((n) => (
+                <div key={n.id} className="text-[11px] leading-snug">
+                  <span className="font-semibold text-[#E5CA94]">{n.authorName}: </span>
+                  <span className="text-[#F7F1E5]/90">{n.text}</span>
+                </div>
+              ))}
+            </div>
+          ) : null;
+        })()}
+
         <input
           id="edit-memory-note"
           type="text"
           maxLength={220}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          placeholder="Memory note…"
+          placeholder="Add a shared note with your name…"
           aria-label="Memory note"
           className="w-full min-h-[38px] rounded-lg bg-[#0B1F15] border border-[#D4B475]/30 px-2.5 text-xs text-[#F7F1E5] focus:outline-none focus:border-[#D4B475]"
         />
@@ -403,10 +442,41 @@ export const DecorationEditor: React.FC<DecorationEditorProps> = ({
         <div className="flex items-center justify-between gap-2 pt-0.5">
           <button
             type="button"
-            onClick={() => onUpdate(decoration.id, { message, memoryDate })}
-            className="flex-1 min-h-[38px] rounded-lg bg-[#A61C24] text-[#F7F1E5] text-xs font-semibold hover:bg-[#C4242E] transition-colors"
+            onClick={() => {
+              const trimmed = message.trim();
+              if (!trimmed) return;
+              const baseNotes: OrnamentNote[] =
+                decoration.notes && decoration.notes.length > 0
+                  ? decoration.notes
+                  : decoration.message?.trim()
+                    ? [
+                        {
+                          id: 'initial',
+                          authorId: decoration.authorId,
+                          authorName: decoration.authorName,
+                          text: decoration.message,
+                          createdAt: decoration.createdAt,
+                        },
+                      ]
+                    : [];
+              const nextNote: OrnamentNote = {
+                id: `note_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                authorId: currentAuthorId,
+                authorName: currentAuthorName,
+                text: trimmed,
+                createdAt: Date.now(),
+              };
+              onUpdate(decoration.id, {
+                message: trimmed,
+                notes: [...baseNotes, nextNote],
+                memoryDate,
+              });
+              setMessage('');
+            }}
+            disabled={!message.trim()}
+            className="flex-1 min-h-[38px] rounded-lg bg-[#A61C24] text-[#F7F1E5] text-xs font-semibold hover:bg-[#C4242E] disabled:opacity-45 transition-colors"
           >
-            Save Note
+            Add Note
           </button>
 
           {!confirmDelete ? (

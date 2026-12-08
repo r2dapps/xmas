@@ -5,8 +5,11 @@ import {
   AppSettings,
   AvailabilityState,
   CarolMode,
+  GroundTheme,
+  LightAnimationMode,
   LightColorTheme,
   LightingPreset,
+  LightPatternDesign,
   SnowfallIntensity,
   TreeState,
   TreeVariant,
@@ -120,8 +123,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       aria-modal="true"
       aria-labelledby="settings-modal-title"
     >
-      <div className="w-full sm:max-w-xl max-h-[88vh] overflow-y-auto bg-[#0F261A] border border-[#D4B475]/40 rounded-t-3xl sm:rounded-2xl p-6 text-[#F7F1E5] shadow-2xl space-y-6">
-        <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#D4B475]/20">
+      <div className="w-full sm:max-w-xl max-h-[88vh] overflow-y-auto bg-[#0F261A] border border-[#D4B475]/40 rounded-t-3xl sm:rounded-2xl px-6 pb-6 pt-0 text-[#F7F1E5] shadow-2xl space-y-6">
+        <div className="sticky top-0 z-10 bg-[#0F261A] flex items-center justify-between gap-4 pt-5 pb-4 border-b border-[#D4B475]/20">
           <div>
             <h2 id="settings-modal-title" className="font-display text-2xl font-semibold">
               Settings
@@ -195,13 +198,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         {/* Camera & Visuals */}
         <section className="space-y-3">
           <h3 className="text-xs font-medium text-[#D4B475]">Camera Views &amp; Atmosphere</h3>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
             {(
               [
                 ['default', 'Full Tree'],
                 ['closeup', 'Close-Up'],
                 ['top_star', 'Star Topper'],
                 ['base_gifts', 'Under Tree'],
+                ['train_follow', 'Follow Train'],
               ] as [CameraPreset, string][]
             ).map(([preset, label]) => (
               <button
@@ -218,22 +222,79 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             ))}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-            <div>
-              <label htmlFor="set-tree-variant" className="block text-[11px] text-[#CFC4B0] mb-1">
-                Tree Foliage
-              </label>
-              <select
-                id="set-tree-variant"
-                value={tree.variant}
-                onChange={(e) => onUpdateTreeVariant(e.target.value as TreeVariant)}
-                className="w-full min-h-[40px] rounded-lg bg-[#0B1F15] border border-[#D4B475]/30 px-2.5 text-xs text-[#F7F1E5]"
-              >
-                <option value="nordic_spruce">Nordic Spruce</option>
-                <option value="alpine_fir">Alpine Fir</option>
-                <option value="frosted_cedar">Frosted Cedar</option>
-              </select>
+          {/* Tree Design Visual Previews */}
+          <div className="space-y-1.5 pt-1">
+            <span className="block text-[11px] text-[#CFC4B0]">Christmas Tree Design</span>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'nordic_spruce', label: 'Nordic Spruce', base: '#123823', tip: '#24583a' },
+                  { id: 'alpine_fir', label: 'Alpine Fir', base: '#153a30', tip: '#2c6855' },
+                  { id: 'frosted_cedar', label: 'Frosted Cedar', base: '#1c4036', tip: '#7aa097' },
+                ] as const
+              ).map((item) => {
+                const active = tree.variant === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onUpdateTreeVariant(item.id)}
+                    className={`rounded-xl p-2 border text-center transition-colors flex flex-col items-center gap-1.5 ${
+                      active
+                        ? 'bg-[#173828] border-[#E5CA94] text-[#E5CA94]'
+                        : 'bg-[#0B1F15]/75 border-[#D4B475]/20 text-[#CFC4B0] hover:border-[#D4B475]/50'
+                    }`}
+                  >
+                    <svg viewBox="0 0 40 44" className="w-8 h-9" aria-hidden="true">
+                      <polygon points="20,4 32,20 8,20" fill={item.tip} />
+                      <polygon points="20,12 35,30 5,30" fill={item.base} />
+                      <polygon points="20,20 38,39 2,39" fill={item.base} />
+                      <rect x="17" y="39" width="6" height="4" fill="#6b4426" />
+                    </svg>
+                    <span className="text-[11px] font-medium leading-tight">{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
+          </div>
+
+          {/* Ground Theme Visual Previews */}
+          <div className="space-y-1.5">
+            <span className="block text-[11px] text-[#CFC4B0]">Christmas Ground Theme</span>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {(
+                [
+                  { id: 'christmas_plaza', label: 'Theme Plaza', snow: '#d9e1dc', path: '#2f3b35' },
+                  { id: 'snow_meadow', label: 'Snow Meadow', snow: '#eef4f8', path: '#c8d9e2' },
+                  { id: 'starlight_ice', label: 'Starlight Ice', snow: '#b7d4ec', path: '#243b55' },
+                  { id: 'candlelit_village', label: 'Candle Village', snow: '#dfd2be', path: '#4b3626' },
+                ] as { id: GroundTheme; label: string; snow: string; path: string }[]
+              ).map((g) => {
+                const active = (settings.groundTheme ?? 'christmas_plaza') === g.id;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => onUpdateSettings({ groundTheme: g.id })}
+                    className={`rounded-xl p-2 border text-left transition-colors flex items-center gap-2 ${
+                      active
+                        ? 'bg-[#173828] border-[#E5CA94] text-[#E5CA94]'
+                        : 'bg-[#0B1F15]/75 border-[#D4B475]/20 text-[#CFC4B0] hover:border-[#D4B475]/50'
+                    }`}
+                  >
+                    <span
+                      className="w-6 h-6 rounded-md border border-white/25 shrink-0"
+                      style={{ background: `linear-gradient(135deg, ${g.snow} 55%, ${g.path} 55%)` }}
+                      aria-hidden="true"
+                    />
+                    <span className="text-[11px] font-medium leading-tight">{g.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
 
             <div>
               <label htmlFor="set-lighting" className="block text-[11px] text-[#CFC4B0] mb-1">
@@ -269,6 +330,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <option value="frosted_ice">Frosted Winter Ice</option>
                 <option value="aurora_emerald">Aurora Emerald &amp; Gold</option>
                 <option value="candy_cane">Candy Cane Red &amp; Pearl</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="set-light-anim" className="block text-[11px] text-[#CFC4B0] mb-1">
+                Light Animation Mode
+              </label>
+              <select
+                id="set-light-anim"
+                value={settings.lightAnimation ?? 'twinkle'}
+                onChange={(e) =>
+                  onUpdateSettings({ lightAnimation: e.target.value as LightAnimationMode })
+                }
+                className="w-full min-h-[40px] rounded-lg bg-[#0B1F15] border border-[#D4B475]/30 px-2.5 text-xs text-[#F7F1E5]"
+              >
+                <option value="twinkle">Warm Twinkle</option>
+                <option value="rgb_chase">RGB Running Chase</option>
+                <option value="wave">Vertical Wave</option>
+                <option value="breathing">Gentle Breathing</option>
+                <option value="sparkle">Starlight Sparkle</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="set-light-pattern" className="block text-[11px] text-[#CFC4B0] mb-1">
+                Light Garland Design
+              </label>
+              <select
+                id="set-light-pattern"
+                value={settings.lightPattern ?? 'spiral'}
+                onChange={(e) =>
+                  onUpdateSettings({ lightPattern: e.target.value as LightPatternDesign })
+                }
+                className="w-full min-h-[40px] rounded-lg bg-[#0B1F15] border border-[#D4B475]/30 px-2.5 text-xs text-[#F7F1E5]"
+              >
+                <option value="spiral">Classic Spiral Garland</option>
+                <option value="vertical_cascade">Vertical Cascade Strands</option>
+                <option value="ring_tiers">Concentric Ring Tiers</option>
               </select>
             </div>
 

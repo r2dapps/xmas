@@ -36,6 +36,7 @@ import { audioService } from './services/audioService';
 import {
   createHistoryEntry,
   generateCascadeDemoDecorations,
+  generateRandomDemoDecorations,
 } from './services/decorationService';
 import { captureSceneJpg, createSnapshotRecord } from './services/snapshotService';
 import { updateAvailabilityInterval } from './services/timeService';
@@ -186,6 +187,36 @@ export default function App() {
       window.removeEventListener('offline', onOffline);
     };
   }, []);
+
+  // Keep screen awake while viewing the 3D tree
+  useEffect(() => {
+    if (!unlocked || !enteredScene || typeof navigator === 'undefined' || !('wakeLock' in navigator)) {
+      return;
+    }
+    let sentinel: WakeLockSentinel | null = null;
+    let active = true;
+    const requestLock = async () => {
+      try {
+        if (document.visibilityState === 'visible' && active) {
+          sentinel = await navigator.wakeLock.request('screen');
+        }
+      } catch {
+        // WakeLock not supported or denied
+      }
+    };
+    void requestLock();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        void requestLock();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVis);
+      sentinel?.release().catch(() => {});
+    };
+  }, [unlocked, enteredScene]);
 
   // Load isolated Solo & Together IndexedDB data once PIN is unlocked
   const loadAllVaults = useCallback(async (key: CryptoKey | null, participantName: string) => {
@@ -449,7 +480,7 @@ export default function App() {
   const handleStartDemo = useCallback(() => {
     const actorId = mode === 'solo' ? 'solo_owner' : roomState.localParticipantId;
     const actorName = settings.participantName || 'Beloved';
-    const items = generateCascadeDemoDecorations(
+    const items = generateRandomDemoDecorations(
       actorId,
       actorName,
       getTodayIsoDate(settings.displayTimezone),
@@ -877,8 +908,11 @@ export default function App() {
 
       <ChristmasScene
         treeVariant={activeTree.variant}
+        groundTheme={settings.groundTheme ?? 'christmas_plaza'}
         lightingPreset={activeTree.lighting}
         lightColorTheme={settings.lightColorTheme ?? 'warm_gold'}
+        lightAnimation={settings.lightAnimation ?? 'twinkle'}
+        lightPattern={settings.lightPattern ?? 'spiral'}
         christmasEveLit={activeTree.christmasEveLit}
         snowfall={settings.snowfall}
         autoRotate={!arModeActive && (sanctuaryView || settings.autoRotateCamera)}
@@ -966,7 +1000,75 @@ export default function App() {
           onShareLink={() => {
             void handleShareAppLink();
           }}
-          onLightTree={handleLightTreeCeremony}
+          onLightTree={() => {
+            const order: Array<NonNullable<AppSettings['lightColorTheme']>> = [
+              'warm_gold',
+              'multicolor',
+              'noel_classic',
+              'frosted_ice',
+              'aurora_emerald',
+              'candy_cane',
+            ];
+            const labels: Record<NonNullable<AppSettings['lightColorTheme']>, string> = {
+              warm_gold: 'Warm Champagne Gold',
+              multicolor: 'Classic Multicolor',
+              noel_classic: 'Noel Crimson & Gold',
+              frosted_ice: 'Frosted Winter Ice',
+              aurora_emerald: 'Aurora Emerald & Gold',
+              candy_cane: 'Candy Cane Red & Pearl',
+            };
+            const cur = settings.lightColorTheme ?? 'warm_gold';
+            const next = order[(order.indexOf(cur) + 1) % order.length];
+            handleUpdateSettings({ lightColorTheme: next });
+            setLightCeremonyKey((k) => k + 1);
+            audioService.playSoftChime();
+            showToast(`Tree Lights: ${labels[next]}`);
+          }}
+          onCycleLightAnim={() => {
+            const order: Array<NonNullable<AppSettings['lightAnimation']>> = [
+              'twinkle',
+              'rgb_chase',
+              'wave',
+              'breathing',
+              'sparkle',
+            ];
+            const labels: Record<NonNullable<AppSettings['lightAnimation']>, string> = {
+              twinkle: 'Warm Twinkle',
+              rgb_chase: 'RGB Running Chase',
+              wave: 'Vertical Wave',
+              breathing: 'Gentle Breathing',
+              sparkle: 'Starlight Sparkle',
+            };
+            const cur = settings.lightAnimation ?? 'twinkle';
+            const next = order[(order.indexOf(cur) + 1) % order.length];
+            handleUpdateSettings({ lightAnimation: next });
+            showToast(`Light Motion: ${labels[next]}`);
+          }}
+          onCycleLightPattern={() => {
+            const order: Array<NonNullable<AppSettings['lightPattern']>> = [
+              'spiral',
+              'vertical_cascade',
+              'ring_tiers',
+            ];
+            const labels: Record<NonNullable<AppSettings['lightPattern']>, string> = {
+              spiral: 'Classic Spiral Garland',
+              vertical_cascade: 'Vertical Cascade Strands',
+              ring_tiers: 'Concentric Ring Tiers',
+            };
+            const cur = settings.lightPattern ?? 'spiral';
+            const next = order[(order.indexOf(cur) + 1) % order.length];
+            handleUpdateSettings({ lightPattern: next });
+            showToast(`Light Pattern: ${labels[next]}`);
+          }}
+          onFollowTrain={() => {
+            setCameraPreset('train_follow');
+            setCameraPresetTrigger((t) => t + 1);
+            showToast('Camera following Express Train (tap again to switch train)');
+          }}
+          onResetCamera={() => {
+            setCameraPreset('default');
+            setCameraPresetTrigger((t) => t + 1);
+          }}
           christmasEveLit={activeTree.christmasEveLit}
           whisperVerse={activeModal === 'none' && !selectedDecorationId ? whisperVerse : null}
           onToggleMute={() => handleUpdateSettings({ soundMuted: !settings.soundMuted })}
@@ -1017,6 +1119,8 @@ export default function App() {
           decoration={selectedDecoration}
           anchorPos={selectedScreenPos}
           displayTimezone={settings.displayTimezone}
+          currentAuthorId={mode === 'solo' ? 'solo_owner' : roomState.localParticipantId}
+          currentAuthorName={settings.participantName || 'Beloved'}
           onClose={() => {
             setSelectedDecorationId(null);
             setSelectedScreenPos(null);
@@ -1074,7 +1178,8 @@ export default function App() {
       />
 
       <BibleVerses
-        isOpen={activeModal === 'bible'}
+        isOpen={activeModal === 'bible' || activeModal === 'starmap'}
+        initialTab={activeModal === 'starmap' ? 'map' : 'verse'}
         language={settings.verseLanguage}
         christmasEveLit={activeTree.christmasEveLit}
         onChangeLanguage={(lang) => handleUpdateSettings({ verseLanguage: lang })}

@@ -95,6 +95,8 @@ export function createDefaultSettings(): AppSettings {
     soundVolume: 0.45,
     bloomStrength: 0.1,
     lightColorTheme: 'warm_gold',
+    lightAnimation: 'twinkle',
+    lightPattern: 'spiral',
     carolMode: 'auto',
     autoRotateCamera: false,
     touchSensitivity: 1.0,

@@ -115,6 +115,30 @@ export const OrnamentIcon: React.FC<OrnamentIconProps> = ({ type, className = 'w
         </svg>
       );
 
+    case 'candy_cane':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+          <path d="M13 26V12a5 5 0 0 1 10 0v2" stroke="#B41F2A" strokeWidth="4" strokeLinecap="round" />
+          <path d="M13 22v-3M13 15v-2M20 8l2 2" stroke="#F7F1E5" strokeWidth="3.2" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'snowflake_crystal':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+          <path d="M16 4v24M5.6 10l20.8 12M26.4 10L5.6 22" stroke="#F7F1E5" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="16" cy="16" r="3" fill="#E5CA94" />
+        </svg>
+      );
+
+    case 'stocking':
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+          <path d="M11 8h10v11l4 3a3.5 3.5 0 0 1-2.5 6H13a4 4 0 0 1-4-4V8z" fill="#B41F2A" stroke="#E5CA94" strokeWidth="1.2" />
+          <rect x="9.5" y="6" width="13" height="4.5" rx="2" fill="#F7F1E5" />
+        </svg>
+      );
+
     case 'gift_box':
       return (
         <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">

@@ -459,6 +459,57 @@ export function buildOrnamentGroup(
       registerMesh(seal, sealGeo);
       break;
     }
+
+    case 'candy_cane': {
+      const canePts = [
+        new THREE.Vector3(0, -0.15, 0),
+        new THREE.Vector3(0, 0.06, 0),
+        new THREE.Vector3(0.03, 0.13, 0),
+        new THREE.Vector3(0.08, 0.13, 0),
+        new THREE.Vector3(0.1, 0.07, 0),
+      ];
+      const caneCurve = new THREE.CatmullRomCurve3(canePts);
+      const caneGeo = new THREE.TubeGeometry(caneCurve, 22, 0.026, 10, false);
+      registerMesh(new THREE.Mesh(caneGeo, crimsonRibbonMat), caneGeo);
+      for (let i = 0; i < 4; i++) {
+        const ringGeo = new THREE.CylinderGeometry(0.029, 0.029, 0.026, 10);
+        const ring = new THREE.Mesh(ringGeo, warmIvoryMat);
+        ring.position.set(0, -0.11 + i * 0.055, 0);
+        registerMesh(ring, ringGeo);
+      }
+      break;
+    }
+
+    case 'snowflake_crystal': {
+      for (let i = 0; i < 3; i++) {
+        const armGeo = new THREE.BoxGeometry(0.24, 0.022, 0.022);
+        const arm = new THREE.Mesh(armGeo, warmIvoryMat);
+        arm.rotation.z = (i * Math.PI) / 3;
+        registerMesh(arm, armGeo);
+      }
+      const gemGeo = new THREE.OctahedronGeometry(0.048, 0);
+      registerMesh(new THREE.Mesh(gemGeo, primaryMetal), gemGeo);
+      break;
+    }
+
+    case 'stocking': {
+      const legGeo = new THREE.CylinderGeometry(0.055, 0.06, 0.18, 12);
+      const leg = new THREE.Mesh(legGeo, crimsonRibbonMat);
+      leg.position.set(0, 0.01, 0);
+      registerMesh(leg, legGeo);
+
+      const footGeo = new THREE.CapsuleGeometry(0.055, 0.075, 6, 12);
+      footGeo.rotateZ(Math.PI / 2);
+      const foot = new THREE.Mesh(footGeo, crimsonRibbonMat);
+      foot.position.set(0.045, -0.075, 0);
+      registerMesh(foot, footGeo);
+
+      const cuffGeo = new THREE.CylinderGeometry(0.068, 0.066, 0.055, 14);
+      const cuff = new THREE.Mesh(cuffGeo, warmIvoryMat);
+      cuff.position.set(0, 0.1, 0);
+      registerMesh(cuff, cuffGeo);
+      break;
+    }
   }
 
   // Selection halo ring

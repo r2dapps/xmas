@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LightColorTheme, LightingPreset, TreeVariant } from '../../types/christmas';
+import {
+  LightAnimationMode,
+  LightColorTheme,
+  LightingPreset,
+  LightPatternDesign,
+  TreeVariant,
+} from '../../types/christmas';
 
 const LIGHT_COLOR_PALETTES: Record<LightColorTheme, number[]> = {
   warm_gold: [0xffd27d, 0xffae42, 0xffe8a3],
@@ -29,6 +35,8 @@ export interface BuiltTreeHandles {
     elapsed: number,
     lightRamp?: number,
     lightColorTheme?: LightColorTheme,
+    lightAnimation?: LightAnimationMode,
+    lightPattern?: LightPatternDesign,
   ) => void;
   dispose: () => void;
 }
@@ -255,7 +263,7 @@ export function buildChristmasTree(
   const barkTex = createCanvasBarkTexture();
   barkTex.anisotropy = maxAnisotropy;
   disposables.push(barkTex);
-  const trunkGeo = new THREE.CylinderGeometry(0.11, 0.27, 4.7, 18);
+  const trunkGeo = new THREE.CylinderGeometry(0.08, 0.28, 5.25, 18);
   const trunkMat = new THREE.MeshStandardMaterial({
     map: barkTex,
     color: 0xffffff,
@@ -263,7 +271,7 @@ export function buildChristmasTree(
     metalness: 0.02,
   });
   const trunkMesh = new THREE.Mesh(trunkGeo, trunkMat);
-  trunkMesh.position.y = 2.45;
+  trunkMesh.position.y = 2.75;
   trunkMesh.castShadow = true;
   trunkMesh.receiveShadow = true;
   root.add(trunkMesh);
@@ -356,11 +364,30 @@ export function buildChristmasTree(
     foliageMaterial.roughness = pal.roughness;
     baseColor.setHex(pal.base);
     tipColor.setHex(pal.tip);
+    const shapeMult =
+      variant === 'alpine_fir'
+        ? { xz: 0.86, y: 1.06 }
+        : variant === 'frosted_cedar'
+          ? { xz: 1.12, y: 0.98 }
+          : { xz: 1.0, y: 1.0 };
+
+    trunkMesh.scale.set(1, shapeMult.y, 1);
+    trunkMesh.position.y = 2.75 * shapeMult.y;
+
     boughTransforms.forEach((b, idx) => {
+      dummy.position.set(b.pos.x * shapeMult.xz, b.pos.y * shapeMult.y, b.pos.z * shapeMult.xz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.rotateY(b.rotY);
+      dummy.rotateX(b.pitch);
+      dummy.scale.set(b.scale.x * shapeMult.xz, b.scale.y * shapeMult.y, b.scale.z * shapeMult.xz);
+      dummy.updateMatrix();
+      foliageMesh.setMatrixAt(idx, dummy.matrix);
+
       const mix = (((idx * 17) % 100) / 100) * 0.48 + b.tierFrac * 0.42;
       instanceColor.copy(baseColor).lerp(tipColor, Math.min(1, mix));
       foliageMesh.setColorAt(idx, instanceColor);
     });
+    foliageMesh.instanceMatrix.needsUpdate = true;
     if (foliageMesh.instanceColor) {
       foliageMesh.instanceColor.needsUpdate = true;
     }
@@ -431,22 +458,49 @@ export function buildChristmasTree(
   });
   const fairyBulbsMesh = new THREE.InstancedMesh(bulbGeo, fairyGlowMaterial, bulbCount);
   const bulbColor = new THREE.Color();
-  const bulbPositions: THREE.Vector3[] = [];
+  const bulbPatterns: Record<LightPatternDesign, THREE.Vector3[]> = {
+    spiral: [],
+    vertical_cascade: [],
+    ring_tiers: [],
+  };
   for (let i = 0; i < bulbCount; i++) {
     const t = i / (bulbCount - 1);
-    const pt = garlandCurve.getPointAt(t).clone();
+    // 1. Spiral garland
+    const spPt = garlandCurve.getPointAt(t).clone();
     if (i % 3 === 1) {
-      // Tuck every 3rd micro-bulb slightly deeper inside the boughs for inner tree warmth
-      pt.x *= 0.84;
-      pt.z *= 0.84;
+      spPt.x *= 0.84;
+      spPt.z *= 0.84;
     }
-    bulbPositions.push(pt);
-    dummy.position.copy(pt);
+    bulbPatterns.spiral.push(spPt);
+
+    // 2. Vertical cascade (8 drapes from star down to lower boughs)
+    const strand = i % 8;
+    const strandFrac = Math.floor(i / 8) / (bulbCount / 8 - 1);
+    const vY = 1.0 + (1 - strandFrac) * 4.25;
+    const vR = Math.max(0.22, 1.84 * (1 - (1 - strandFrac) * 0.87));
+    const vTheta = (strand / 8) * Math.PI * 2 + Math.sin(strandFrac * 4) * 0.08;
+    bulbPatterns.vertical_cascade.push(
+      new THREE.Vector3(Math.cos(vTheta) * vR, vY, Math.sin(vTheta) * vR),
+    );
+
+    // 3. Concentric horizontal ring tiers (6 rings)
+    const ringIdx = Math.min(5, Math.floor((i / bulbCount) * 6));
+    const ringFrac = ringIdx / 5;
+    const rY = 1.1 + ringFrac * 3.95;
+    const rR = Math.max(0.26, 1.78 * (1 - ringFrac * 0.84));
+    const perRing = bulbCount / 6;
+    const rTheta = ((i % perRing) / perRing) * Math.PI * 2;
+    bulbPatterns.ring_tiers.push(
+      new THREE.Vector3(Math.cos(rTheta) * rR, rY, Math.sin(rTheta) * rR),
+    );
+    dummy.position.copy(spPt);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.setScalar(1);
     dummy.updateMatrix();
     fairyBulbsMesh.setMatrixAt(i, dummy.matrix);
   }
+  const bulbPositions = bulbPatterns.spiral;
+  void bulbPositions;
   fairyBulbsMesh.instanceMatrix.needsUpdate = true;
   fairyBulbsMesh.computeBoundingSphere();
   root.add(fairyBulbsMesh);
@@ -546,6 +600,8 @@ export function buildChristmasTree(
       elapsed: number,
       lightRamp = 1,
       lightColorTheme: LightColorTheme = 'warm_gold',
+      lightAnimation: LightAnimationMode = 'twinkle',
+      lightPattern: LightPatternDesign = 'spiral',
     ) => {
       const lm = Math.max(0.08, Math.min(1, lightRamp));
       const eveBoost = christmasEveLit ? 1.45 : 1.0;
@@ -557,6 +613,8 @@ export function buildChristmasTree(
             : 1.4;
       const hdrGain = baseIntensity * eveBoost * (0.28 + 0.72 * lm);
       const palette = LIGHT_COLOR_PALETTES[lightColorTheme] ?? LIGHT_COLOR_PALETTES.warm_gold;
+      const activePositions = bulbPatterns[lightPattern] ?? bulbPatterns.spiral;
+      garlandWire.visible = lightPattern === 'spiral';
 
       topperLight.intensity =
         ((christmasEveLit ? 4.6 : 3.1) + Math.sin(elapsed * 2.2) * 0.25) * lm;
@@ -571,15 +629,38 @@ export function buildChristmasTree(
       );
 
       for (let i = 0; i < bulbCount; i++) {
-        const wave = 0.85 + 0.3 * Math.sin(elapsed * 2.4 + i * 0.85);
-        dummy.position.copy(bulbPositions[i]);
+        const pt = activePositions[i];
+        let wave = 0.85 + 0.3 * Math.sin(elapsed * 2.4 + i * 0.85);
+        let colorGain = hdrGain * (0.85 + 0.25 * wave);
+        let paletteIdx = i % palette.length;
+
+        if (lightAnimation === 'rgb_chase') {
+          const chase = (elapsed * 4.5 - i * 0.18) % palette.length;
+          paletteIdx = Math.floor((chase + palette.length) % palette.length);
+          wave = 0.95 + 0.35 * Math.sin(elapsed * 6.0 - i * 0.4);
+          colorGain = hdrGain * (0.9 + 0.35 * wave);
+        } else if (lightAnimation === 'wave') {
+          const heightWave = Math.sin(elapsed * 3.2 - pt.y * 1.45);
+          wave = 0.75 + 0.55 * Math.max(0, heightWave);
+          colorGain = hdrGain * (0.45 + 0.95 * Math.max(0, heightWave));
+        } else if (lightAnimation === 'breathing') {
+          const breath = 0.5 + 0.5 * Math.sin(elapsed * 1.6);
+          wave = 0.7 + 0.5 * breath;
+          colorGain = hdrGain * (0.35 + 1.05 * breath);
+        } else if (lightAnimation === 'sparkle') {
+          const flash = Math.pow(Math.max(0, Math.sin(elapsed * 7.5 + i * 2.31)), 6);
+          wave = 0.75 + 0.65 * flash;
+          colorGain = hdrGain * (0.45 + 1.35 * flash);
+        }
+
+        dummy.position.copy(pt);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.setScalar((christmasEveLit ? wave * 1.18 : wave) * (0.65 + 0.35 * lm));
         dummy.updateMatrix();
         fairyBulbsMesh.setMatrixAt(i, dummy.matrix);
 
-        const hex = palette[i % palette.length];
-        bulbColor.setHex(hex).multiplyScalar(hdrGain * (0.85 + 0.25 * wave));
+        const hex = palette[paletteIdx];
+        bulbColor.setHex(hex).multiplyScalar(colorGain);
         fairyBulbsMesh.setColorAt(i, bulbColor);
       }
       fairyBulbsMesh.instanceMatrix.needsUpdate = true;

@@ -171,6 +171,37 @@ export const ChurchShareModal: React.FC<ChurchShareModalProps> = ({
               />
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="church-service-time" className="block text-[11px] font-medium text-[#D4B475] mb-1">
+                  Service / Candlelight Time
+                </label>
+                <input
+                  id="church-service-time"
+                  type="text"
+                  maxLength={60}
+                  value={config.serviceTime ?? ''}
+                  onChange={(e) => setConfig({ ...config, serviceTime: e.target.value })}
+                  placeholder="e.g. Dec 24 · 7:00 PM"
+                  className="w-full min-h-[38px] rounded-lg bg-[#0B1F15] border border-[#D4B475]/30 px-3 text-xs text-[#F7F1E5]"
+                />
+              </div>
+              <div>
+                <label htmlFor="church-pastor-msg" className="block text-[11px] font-medium text-[#D4B475] mb-1">
+                  Pastor / Fellowship Note
+                </label>
+                <input
+                  id="church-pastor-msg"
+                  type="text"
+                  maxLength={100}
+                  value={config.pastorMessage ?? ''}
+                  onChange={(e) => setConfig({ ...config, pastorMessage: e.target.value })}
+                  placeholder="e.g. Welcome home this Christmas"
+                  className="w-full min-h-[38px] rounded-lg bg-[#0B1F15] border border-[#D4B475]/30 px-3 text-xs text-[#F7F1E5]"
+                />
+              </div>
+            </div>
+
             <div>
               <span className="block text-[11px] font-medium text-[#D4B475] mb-1">Language</span>
               <div className="grid grid-cols-3 gap-1.5">

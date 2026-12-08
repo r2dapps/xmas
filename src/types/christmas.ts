@@ -19,6 +19,9 @@ export type OrnamentType =
   | 'fairy_lights'
   | 'personalized_locket'
   | 'angel'
+  | 'candy_cane'
+  | 'snowflake_crystal'
+  | 'stocking'
   | 'gift_box'
   | 'gift_card';
 
@@ -31,12 +34,23 @@ export interface ChurchShareConfig {
   language: 'en' | 'te' | 'bilingual';
   christmasEveVigil: boolean;
   preDecorated: boolean;
+  pastorMessage?: string;
+  serviceTime?: string;
+  prayerRequests?: string[];
 }
 
 export interface Vector3Tuple {
   x: number;
   y: number;
   z: number;
+}
+
+export interface OrnamentNote {
+  id: string;
+  authorId: string;
+  authorName: string;
+  text: string;
+  createdAt: number;
 }
 
 export interface Decoration {
@@ -48,6 +62,7 @@ export interface Decoration {
   colorVariant?: OrnamentColorVariant;
   giftSize?: GiftSize;
   message: string;
+  notes?: OrnamentNote[];
   memoryDate: string; // ISO date YYYY-MM-DD
   authorName: string;
   authorId: string;
@@ -153,6 +168,21 @@ export type LightColorTheme =
   | 'aurora_emerald'
   | 'candy_cane';
 
+export type LightAnimationMode =
+  | 'twinkle'
+  | 'rgb_chase'
+  | 'wave'
+  | 'breathing'
+  | 'sparkle';
+
+export type LightPatternDesign = 'spiral' | 'vertical_cascade' | 'ring_tiers';
+
+export type GroundTheme =
+  | 'christmas_plaza'
+  | 'snow_meadow'
+  | 'starlight_ice'
+  | 'candlelit_village';
+
 export interface AppSettings {
   id: 'user_settings';
   preferredMode: AppMode;
@@ -165,6 +195,9 @@ export interface AppSettings {
   soundVolume: number; // 0..1
   bloomStrength: number; // 0..1.4
   lightColorTheme?: LightColorTheme;
+  lightAnimation?: LightAnimationMode;
+  lightPattern?: LightPatternDesign;
+  groundTheme?: GroundTheme;
   carolMode?: CarolMode;
   autoRotateCamera: boolean;
   touchSensitivity: number; // 0.5..1.5
