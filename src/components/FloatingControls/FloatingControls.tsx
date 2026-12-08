@@ -72,10 +72,12 @@ interface FloatingControlsProps {
   treeVariant?: TreeVariant;
   skyTheme?: SkyTheme;
   groundTheme?: GroundTheme;
+  bloomStrength?: number;
   onChangeTreeBase?: (base: TreeBaseStyle) => void;
   onChangeTreeVariant?: (variant: TreeVariant) => void;
   onChangeSkyTheme?: (sky: SkyTheme) => void;
   onChangeGroundTheme?: (ground: GroundTheme) => void;
+  onChangeBloomStrength?: (value: number) => void;
   christmasEveLit: boolean;
   whisperVerse: WhisperVerseData | null;
   onToggleMute: () => void;
@@ -132,10 +134,12 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
   treeVariant = 'nordic_spruce',
   skyTheme = 'evening_pine',
   groundTheme = 'christmas_plaza',
+  bloomStrength = 0.03,
   onChangeTreeBase,
   onChangeTreeVariant,
   onChangeSkyTheme,
   onChangeGroundTheme,
+  onChangeBloomStrength,
   whisperVerse,
   onToggleMute,
   onUndo,
@@ -716,6 +720,25 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
                       </button>
                     ))}
                   </div>
+                </div>
+
+                <div className="space-y-1 pt-1 border-t border-[#D4B475]/15">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#D4B475] font-semibold">Candlelight Bloom</span>
+                    <span className="font-mono-tabular text-[10px] text-[#E5CA94]">
+                      {Math.round(bloomStrength * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1.4}
+                    step={0.01}
+                    value={bloomStrength}
+                    onChange={(e) => onChangeBloomStrength?.(Number(e.target.value))}
+                    aria-label="Candlelight Bloom"
+                    className="w-full accent-[#A61C24] cursor-pointer"
+                  />
                 </div>
               </div>
             )}

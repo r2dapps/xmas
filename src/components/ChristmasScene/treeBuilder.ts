@@ -211,7 +211,7 @@ const VARIANT_PALETTES: Record<
   frosted_cedar: { base: 0x143c2c, tip: 0x92aba0, roughness: 0.58, snowMix: 0.42 },
   white_snow: { base: 0xcbd5dc, tip: 0xf4f7f9, roughness: 0.52, snowMix: 0.65 },
   golden_tips: { base: 0x103a24, tip: 0x265e3b, roughness: 0.62, goldMix: 0.42 },
-  feathered_pine: { base: 0x145c34, tip: 0x2e8550, roughness: 0.78 },
+  feathered_pine: { base: 0x0b2a19, tip: 0x1d4d32, roughness: 0.8 },
 };
 
 function createFeatheredFrondGeometry(): THREE.BufferGeometry {
@@ -551,19 +551,20 @@ export function buildChristmasTree(
     if (isFeathered) {
       const fStyle = variant === 'feathered_pine' ? 'nordic_spruce' : variant;
       const fPal = VARIANT_PALETTES[fStyle];
+      fMat.roughness = fPal.roughness;
       const fColor = new THREE.Color();
       for (let i = 0; i < featheredMesh.count; i++) {
         const rand = ((i * 37) % 100) / 100;
         if (fPal.snowMix && rand < fPal.snowMix) {
-          fColor.setHex(0xeaf2f6);
+          fColor.setHex(0xd6e1e8);
         } else if (fPal.goldMix && rand < fPal.goldMix) {
-          fColor.setHex(0xd4b475);
+          fColor.setHex(0xc9a864);
         } else if (fStyle === 'alpine_fir') {
-          fColor.setHSL(0.5 + (rand * 0.04), 0.45, 0.32 + rand * 0.12);
+          fColor.setHSL(0.5 + rand * 0.03, 0.45, 0.16 + rand * 0.08);
         } else if (fStyle === 'white_snow') {
-          fColor.setHSL(0.55, 0.08, 0.84 + rand * 0.1);
+          fColor.setHSL(0.55, 0.08, 0.68 + rand * 0.09);
         } else {
-          fColor.setHSL(0.38 + (rand * 0.04), 0.6, 0.28 + rand * 0.12);
+          fColor.setHSL(0.39 + rand * 0.03, 0.56, 0.14 + rand * 0.08);
         }
         featheredMesh.setColorAt(i, fColor);
       }

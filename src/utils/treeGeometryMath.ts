@@ -1,4 +1,4 @@
-import { Vector3Tuple } from '../types/christmas';
+import { TreeBaseStyle, TreeVariant, Vector3Tuple } from '../types/christmas';
 
 export interface BoughTransformSpec {
   pos: Vector3Tuple;
@@ -87,12 +87,13 @@ export function getBranchTipSlot(index: number): {
   const chosen = eligible[(startOffset + index * goldenStep) % eligible.length];
 
   const radial = Math.hypot(chosen.tipPosition.x, chosen.tipPosition.z);
-  const outScale = (radial + 0.055) / (radial || 1);
+  // Tuck slightly into the branch tip so ornaments visibly hang from needles instead of floating in air
+  const outScale = Math.max(0.35, radial - 0.08) / (radial || 1);
 
   return {
     position: {
       x: Number((chosen.tipPosition.x * outScale).toFixed(3)),
-      y: Number((chosen.tipPosition.y - 0.1).toFixed(3)),
+      y: Number((chosen.tipPosition.y - 0.04).toFixed(3)),
       z: Number((chosen.tipPosition.z * outScale).toFixed(3)),
     },
     rotation: {
@@ -100,5 +101,55 @@ export function getBranchTipSlot(index: number): {
       y: Number((-chosen.angle + Math.PI / 2).toFixed(3)),
       z: 0,
     },
+  };
+}
+
+/**
+ * Adapts a stored ornament coordinate so branch-hung decorations always sit flush
+ * on the active tree silhouette (Classic Pine vs Feathered Frond and variant width/height).
+ */
+export function adaptPositionToTreeEnvelope(
+  pos: Vector3Tuple,
+  isGround: boolean,
+  treeBaseStyle: TreeBaseStyle = 'classic',
+  treeVariant: TreeVariant = 'nordic_spruce',
+): Vector3Tuple {
+  if (isGround) return pos;
+
+  const shapeMult =
+    treeVariant === 'alpine_fir'
+      ? { xz: 0.86, y: 1.06 }
+      : treeVariant === 'frosted_cedar' || treeVariant === 'white_snow'
+        ? { xz: 1.12, y: 0.98 }
+        : treeVariant === 'golden_tips'
+          ? { xz: 1.04, y: 1.03 }
+          : { xz: 1.0, y: 1.0 };
+
+  const isFeathered = treeBaseStyle === 'feathered' || treeVariant === 'feathered_pine';
+  if (isFeathered) {
+    const fBaseY = 0.72;
+    const fHeight = 4.95;
+    const fBaseRadius = 1.92;
+    const clampedY = Math.min(5.25, Math.max(0.85, pos.y));
+    const normY = Math.min(0.95, Math.max(0, (clampedY - fBaseY) / fHeight));
+    const frondTipR = Math.max(0.24, fBaseRadius * (1 - normY) * 0.88);
+    const radial = Math.hypot(pos.x, pos.z);
+    if (radial > 0.05) {
+      // Scale radial position to hug the feathered frond tips without floating outside
+      const targetR = Math.min(radial, frondTipR);
+      const factor = targetR / radial;
+      return {
+        x: Number((pos.x * factor).toFixed(3)),
+        y: Number(clampedY.toFixed(3)),
+        z: Number((pos.z * factor).toFixed(3)),
+      };
+    }
+    return { x: pos.x, y: Number(clampedY.toFixed(3)), z: pos.z };
+  }
+
+  return {
+    x: Number((pos.x * shapeMult.xz).toFixed(3)),
+    y: Number((pos.y * shapeMult.y).toFixed(3)),
+    z: Number((pos.z * shapeMult.xz).toFixed(3)),
   };
 }

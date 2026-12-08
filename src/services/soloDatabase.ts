@@ -93,7 +93,7 @@ export function createDefaultSettings(): AppSettings {
     snowfall: 'gentle',
     soundMuted: false,
     soundVolume: 0.45,
-    bloomStrength: 0.1,
+    bloomStrength: 0.03,
     treeBaseStyle: 'classic',
     lightColorTheme: 'warm_gold',
     lightAnimation: 'twinkle',

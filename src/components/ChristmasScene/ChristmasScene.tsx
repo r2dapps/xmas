@@ -20,6 +20,7 @@ import {
   Vector3Tuple,
 } from '../../types/christmas';
 import { isGroundPlacementType } from '../../services/decorationService';
+import { adaptPositionToTreeEnvelope } from '../../utils/treeGeometryMath';
 import { buildOrnamentGroup } from './ornamentBuilder';
 import { createSnowSystem } from './snowSystem';
 import { buildChristmasTree } from './treeBuilder';
@@ -181,7 +182,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   snowfall,
   autoRotate,
   touchSensitivity,
-  bloomStrength = 0.1,
+  bloomStrength = 0.03,
   arModeActive = false,
   decorations,
   selectedDecorationId,
@@ -523,19 +524,32 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
       ornamentById.clear();
 
       decs.forEach((dec, idx) => {
-        const built = buildOrnamentGroup(dec, dec.id === selectedId);
+        const isGround = isGroundPlacementType(dec.type);
+        const adaptedPos = adaptPositionToTreeEnvelope(
+          dec.position,
+          isGround,
+          propsRef.current.treeBaseStyle,
+          propsRef.current.treeVariant,
+        );
+        const adaptedDec =
+          adaptedPos.x === dec.position.x &&
+          adaptedPos.y === dec.position.y &&
+          adaptedPos.z === dec.position.z
+            ? dec
+            : { ...dec, position: adaptedPos };
+        const built = buildOrnamentGroup(adaptedDec, dec.id === selectedId);
         ornamentsGroup.add(built.group);
         ornamentDisposers.push(built.dispose);
         clickableMeshes.push(built.group);
         ornamentById.set(dec.id, built.group);
         animatedOrnaments.push({
           group: built.group,
-          targetX: dec.position.x,
-          targetY: dec.position.y,
-          targetZ: dec.position.z,
+          targetX: adaptedPos.x,
+          targetY: adaptedPos.y,
+          targetZ: adaptedPos.z,
           targetRotY: dec.rotation.y,
           targetScale: dec.scale,
-          isGround: isGroundPlacementType(dec.type),
+          isGround,
           delay: idx * 0.042,
         });
       });
@@ -748,19 +762,28 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
       renderer.compile(scene, camera);
     }
 
-    // Expose synchronous snapshot capture (uses transparent PNG in AR mode or crisp JPG normally)
+    // Expose high-resolution snapshot capture (keeps bloom pass intact at 2x DPR)
     onSceneReady(() => {
       const prevRingVisible = selectionRing.visible;
       selectionRing.visible = false;
+      const prevDpr = renderer.getPixelRatio();
+      const targetDpr = isSoftwareGl ? prevDpr : Math.max(prevDpr, 2);
+      if (targetDpr !== prevDpr) {
+        renderer.setPixelRatio(targetDpr);
+        composer?.setPixelRatio(targetDpr);
+      }
       if (composer && !propsRef.current.arModeActive) {
         composer.render();
       } else {
         renderer.render(scene, camera);
       }
+      const dataUrl = renderer.domElement.toDataURL('image/png');
+      if (targetDpr !== prevDpr) {
+        renderer.setPixelRatio(prevDpr);
+        composer?.setPixelRatio(prevDpr);
+      }
       selectionRing.visible = prevRingVisible;
-      return propsRef.current.arModeActive
-        ? renderer.domElement.toDataURL('image/png')
-        : renderer.domElement.toDataURL('image/jpeg', 0.94);
+      return dataUrl;
     });
 
     // Resize handling
@@ -1111,6 +1134,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
 
   useEffect(() => {
     variantUpdateRef.current?.(treeVariant, treeBaseStyle);
+    ornamentSyncRef.current?.(decorations, selectedDecorationId);
   }, [treeVariant, treeBaseStyle]);
 
   useEffect(() => {

@@ -2,7 +2,7 @@ import { Decoration, SnapshotRecord, TreeState } from '../types/christmas';
 import { triggerFileDownload } from '../utils/exportImport';
 
 export type SnapshotAspect = 'story_9_16' | 'square_1_1' | 'portrait_4_5' | 'auto';
-export type CardBorderTheme = 'gold_crimson' | 'royal_velvet' | 'winter_frost';
+export type CardBorderTheme = 'santa_claus' | 'gold_crimson' | 'royal_velvet' | 'winter_frost';
 
 export interface ActiveVideoRecorder {
   mime: string;
@@ -28,8 +28,8 @@ export function startCanvasVideoRecording(): ActiveVideoRecorder {
       ext: 'webm' as const,
     };
 
-  const stream = canvas.captureStream(30);
-  const recorder = new MediaRecorder(stream, { mimeType: chosen.mime, videoBitsPerSecond: 4_500_000 });
+  const stream = canvas.captureStream(60);
+  const recorder = new MediaRecorder(stream, { mimeType: chosen.mime, videoBitsPerSecond: 14_000_000 });
   const chunks: BlobPart[] = [];
   recorder.ondataavailable = (e) => {
     if (e.data && e.data.size > 0) chunks.push(e.data);
@@ -154,11 +154,11 @@ export async function captureSceneJpg(params: {
       const dedicationText = (params.dedication ?? '').trim() || 'Peace, joy, and light under the evergreen.';
       const targetBox =
         aspect === 'story_9_16'
-          ? { w: 960, h: 1460 }
+          ? { w: 1080, h: 1680 }
           : aspect === 'square_1_1'
-            ? { w: 960, h: 740 }
+            ? { w: 1440, h: 1180 }
             : aspect === 'portrait_4_5'
-              ? { w: 960, h: 1010 }
+              ? { w: 1200, h: 1260 }
               : { w: img.width, h: img.height };
 
       const approxCharsPerLine = Math.max(24, Math.floor(targetBox.w / 16));
@@ -174,14 +174,18 @@ export async function captureSceneJpg(params: {
         resolve(rawDataUrl);
         return;
       }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
       // Greeting Card Background + Subtle Holiday Pattern
       const pal =
-        borderTheme === 'royal_velvet'
-          ? { bg1: '#23080e', bg2: '#110407', border: '#e5ca94', accent: '#a61c24', dot: 'rgba(229,202,148,0.08)' }
-          : borderTheme === 'winter_frost'
-            ? { bg1: '#102530', bg2: '#07131a', border: '#c7dce8', accent: '#7fb4d4', dot: 'rgba(235,245,255,0.09)' }
-            : { bg1: '#0f291c', bg2: '#07150e', border: '#d4b475', accent: '#a61c24', dot: 'rgba(212,180,117,0.08)' };
+        borderTheme === 'santa_claus'
+          ? { bg1: '#9e131b', bg2: '#4d060a', border: '#f7f1e5', accent: '#e5ca94', dot: 'rgba(247,241,229,0.16)' }
+          : borderTheme === 'royal_velvet'
+            ? { bg1: '#23080e', bg2: '#110407', border: '#e5ca94', accent: '#a61c24', dot: 'rgba(229,202,148,0.08)' }
+            : borderTheme === 'winter_frost'
+              ? { bg1: '#102530', bg2: '#07131a', border: '#c7dce8', accent: '#7fb4d4', dot: 'rgba(235,245,255,0.09)' }
+              : { bg1: '#0f291c', bg2: '#07150e', border: '#d4b475', accent: '#a61c24', dot: 'rgba(212,180,117,0.08)' };
 
       const bgGrad = ctx.createLinearGradient(0, 0, 0, layout.outHeight);
       bgGrad.addColorStop(0, pal.bg1);
@@ -239,17 +243,21 @@ export async function captureSceneJpg(params: {
 
       // Outer double filigree greeting card border + corner star accents
       const outerStroke =
-        borderTheme === 'royal_velvet'
-          ? '#e5ca94'
-          : borderTheme === 'winter_frost'
-            ? '#c7dce8'
-            : 'rgba(212, 180, 117, 0.72)';
+        borderTheme === 'santa_claus'
+          ? '#f7f1e5'
+          : borderTheme === 'royal_velvet'
+            ? '#e5ca94'
+            : borderTheme === 'winter_frost'
+              ? '#c7dce8'
+              : 'rgba(212, 180, 117, 0.72)';
       const innerStroke =
-        borderTheme === 'royal_velvet'
-          ? '#a61c24'
-          : borderTheme === 'winter_frost'
-            ? '#7fb4d4'
-            : 'rgba(166, 28, 36, 0.85)';
+        borderTheme === 'santa_claus'
+          ? '#e5ca94'
+          : borderTheme === 'royal_velvet'
+            ? '#a61c24'
+            : borderTheme === 'winter_frost'
+              ? '#7fb4d4'
+              : 'rgba(166, 28, 36, 0.85)';
 
       ctx.strokeStyle = outerStroke;
       ctx.lineWidth = Math.max(2.5, Math.round(layout.pad * 0.07));
@@ -299,7 +307,7 @@ export async function captureSceneJpg(params: {
         : `Noel Together · ${dateStr}`;
       ctx.fillText(subText, layout.outWidth / 2, layout.subtitleY, layout.maxTextWidth);
 
-      resolve(out.toDataURL('image/jpeg', 0.93));
+      resolve(out.toDataURL('image/jpeg', 0.97));
     };
     img.onerror = () => resolve(rawDataUrl);
     img.src = rawDataUrl;

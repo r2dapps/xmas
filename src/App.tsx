@@ -932,7 +932,7 @@ export default function App() {
         snowfall={settings.snowfall}
         autoRotate={!arModeActive && (sanctuaryView || settings.autoRotateCamera)}
         touchSensitivity={settings.touchSensitivity}
-        bloomStrength={settings.bloomStrength ?? 0.45}
+        bloomStrength={settings.bloomStrength ?? 0.03}
         arModeActive={arModeActive}
         decorations={displayedDecorations}
         selectedDecorationId={selectedDecorationId}
@@ -1088,10 +1088,12 @@ export default function App() {
           treeVariant={activeTree.variant}
           skyTheme={settings.skyTheme ?? 'evening_pine'}
           groundTheme={settings.groundTheme ?? 'christmas_plaza'}
+          bloomStrength={settings.bloomStrength ?? 0.03}
           onChangeTreeBase={(base) => handleUpdateSettings({ treeBaseStyle: base })}
           onChangeTreeVariant={(variant) => setVariant(variant)}
           onChangeSkyTheme={(sky) => handleUpdateSettings({ skyTheme: sky })}
           onChangeGroundTheme={(ground) => handleUpdateSettings({ groundTheme: ground })}
+          onChangeBloomStrength={(val) => handleUpdateSettings({ bloomStrength: val })}
           christmasEveLit={activeTree.christmasEveLit}
           whisperVerse={activeModal === 'none' && !selectedDecorationId ? whisperVerse : null}
           onToggleMute={() => handleUpdateSettings({ soundMuted: !settings.soundMuted })}

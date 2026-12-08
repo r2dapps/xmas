@@ -221,6 +221,7 @@ export const MemorySnapshots: React.FC<MemorySnapshotsProps> = ({
                 onChange={(e) => setBorderTheme(e.target.value as CardBorderTheme)}
                 className="w-full min-h-[40px] rounded-lg bg-[#0B1F15] border border-[#D4B475]/30 px-2.5 text-xs text-[#F7F1E5]"
               >
+                <option value="santa_claus">Santa Claus Crimson &amp; Snow</option>
                 <option value="gold_crimson">Classic Gold &amp; Crimson</option>
                 <option value="royal_velvet">Royal Burgundy Velvet</option>
                 <option value="winter_frost">Winter Snowfall Frost</option>

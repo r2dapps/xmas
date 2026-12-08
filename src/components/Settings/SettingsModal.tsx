@@ -479,15 +479,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <div>
               <label htmlFor="set-bloom" className="block text-[11px] text-[#CFC4B0] mb-1">
-                Candlelight Bloom ({Math.round((settings.bloomStrength ?? 0.1) * 100)}%)
+                Candlelight Bloom ({Math.round((settings.bloomStrength ?? 0.03) * 100)}%)
               </label>
               <input
                 id="set-bloom"
                 type="range"
                 min={0}
                 max={1.4}
-                step={0.05}
-                value={settings.bloomStrength ?? 0.1}
+                step={0.01}
+                value={settings.bloomStrength ?? 0.03}
                 onChange={(e) =>
                   onUpdateSettings({
                     bloomStrength: Number(e.target.value),
