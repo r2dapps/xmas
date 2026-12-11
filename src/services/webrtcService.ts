@@ -44,21 +44,32 @@ export interface WebRTCServiceCallbacks {
   onMembersChange?: (members: RoomMember[], isAdmin: boolean) => void;
 }
 
-const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-  { urls: 'stun:stun.cloudflare.com:3478' },
-  { urls: 'stun:global.stun.twilio.com:3478' },
-  {
-    urls: [
-      'turn:openrelay.metered.ca:80',
-      'turn:openrelay.metered.ca:443',
-      'turn:openrelay.metered.ca:443?transport=tcp',
-    ],
-    username: 'openrelayproject',
-    credential: 'openrelayproject',
-  },
-];
+function buildIceServers(): RTCIceServer[] {
+  const servers: RTCIceServer[] = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'stun:global.stun.twilio.com:3478' },
+  ];
+  const rawTurnUrls = (import.meta.env.VITE_TURN_URLS as string | undefined)?.trim();
+  if (rawTurnUrls) {
+    const urls = rawTurnUrls
+      .split(',')
+      .map((u) => u.trim())
+      .filter(Boolean);
+    if (urls.length > 0) {
+      const turnEntry: RTCIceServer = { urls };
+      const username = (import.meta.env.VITE_TURN_USERNAME as string | undefined)?.trim();
+      const credential = (import.meta.env.VITE_TURN_CREDENTIAL as string | undefined)?.trim();
+      if (username) turnEntry.username = username;
+      if (credential) turnEntry.credential = credential;
+      servers.push(turnEntry);
+    }
+  }
+  return servers;
+}
+
+const DEFAULT_ICE_SERVERS: RTCIceServer[] = buildIceServers();
 
 const PEER_ID_PREFIX = 'noel-';
 
@@ -168,6 +179,9 @@ export class WebRTCService {
         // Ignore
       }
     }
+    if (entry.conn.peer) {
+      this.cleanupVoicePeer(entry.conn.peer);
+    }
     window.setTimeout(() => {
       try {
         entry.conn.close();
@@ -177,6 +191,27 @@ export class WebRTCService {
     }, 120);
     this.hostClients.delete(memberId);
     this.broadcastMembersList();
+  }
+
+  private cleanupVoicePeer(peerKey: string): void {
+    const call = this.voiceCalls.get(peerKey);
+    if (call) {
+      this.voiceCalls.delete(peerKey);
+      try {
+        call.close();
+      } catch {
+        // Ignore
+      }
+    }
+    const audioEl = this.voiceAudioEls.get(peerKey);
+    if (audioEl) {
+      audioEl.pause();
+      audioEl.srcObject = null;
+      audioEl.remove();
+      this.voiceAudioEls.delete(peerKey);
+    }
+    this.remoteVoiceConnected = this.voiceAudioEls.size > 0;
+    this.emitVoiceState();
   }
 
   private emitVoiceState(detail?: string): void {
@@ -360,7 +395,7 @@ export class WebRTCService {
           },
         });
         this.broadcastMembersList();
-        if (this.voiceStream && conn.peer) {
+        if (this.voiceStream && conn.peer && !this.voiceCalls.has(conn.peer)) {
           this.callPeerWithVoice(conn.peer);
         }
       } else {
@@ -411,9 +446,6 @@ export class WebRTCService {
                 ? `${this.hostClients.size} Friends`
                 : entry.member.name;
             this.broadcastMembersList();
-        if (this.voiceStream && conn.peer) {
-          this.callPeerWithVoice(conn.peer);
-        }
             this.callbacks.onChannelOpen(null, null, this.partnerName);
           }
           return;
@@ -424,9 +456,6 @@ export class WebRTCService {
           if (entry) {
             entry.member.micMuted = Boolean(parsed.__noelMicState.muted);
             this.broadcastMembersList();
-        if (this.voiceStream && conn.peer) {
-          this.callPeerWithVoice(conn.peer);
-        }
           }
           return;
         }
@@ -483,10 +512,10 @@ export class WebRTCService {
     conn.on('close', () => {
       if (asHost) {
         this.hostClients.delete(clientKey);
-        this.broadcastMembersList();
-        if (this.voiceStream && conn.peer) {
-          this.callPeerWithVoice(conn.peer);
+        if (conn.peer) {
+          this.cleanupVoicePeer(conn.peer);
         }
+        this.broadcastMembersList();
         if (this.hostClients.size === 0) {
           this.stopVoice();
           this.callbacks.onStateChange('awaiting_answer', 'Waiting for friends to join...');

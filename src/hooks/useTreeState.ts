@@ -75,11 +75,27 @@ export function useTreeState(params: {
     [tree, persistTree],
   );
 
+  const setChristmasEveCeremony = useCallback(
+    (dedication: string, lit?: boolean) => {
+      const nextLit = lit ?? !tree.christmasEveLit;
+      void persistTree({
+        ...tree,
+        dedication,
+        christmasEveLit: nextLit,
+        lighting: nextLit ? 'christmas_eve_glow' : tree.lighting,
+        revision: tree.revision + 1,
+        updatedAt: Date.now(),
+      });
+    },
+    [tree, persistTree],
+  );
+
   return {
     setVariant,
     setLighting,
     toggleChristmasEveLight,
     setDedication,
+    setChristmasEveCeremony,
     persistTree,
   };
 }

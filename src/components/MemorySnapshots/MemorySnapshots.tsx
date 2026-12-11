@@ -6,6 +6,7 @@ import {
   ActiveVideoRecorder,
   CardBorderTheme,
   downloadJpgDataUrl,
+  getPreferredVideoFormat,
   SnapshotAspect,
   startCanvasVideoRecording,
 } from '../../services/snapshotService';
@@ -51,18 +52,32 @@ export const MemorySnapshots: React.FC<MemorySnapshotsProps> = ({
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    setDedication(tree.dedication);
+  }, [tree.dedication, isOpen]);
+
+  useEffect(() => {
     if (!recording) return;
     const id = window.setInterval(() => setRecordSecs((s) => s + 1), 1000);
     return () => window.clearInterval(id);
   }, [recording]);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    return () => {
+      if (recorderRef.current) {
+        void recorderRef.current.stop();
+        recorderRef.current = null;
+      }
+    };
+  }, []);
+
+  const preferredVideoExt = getPreferredVideoFormat().ext.toUpperCase();
 
   const handleToggleRecord = async () => {
     setNotice(null);
     if (recording && recorderRef.current) {
-      await recorderRef.current.stop();
-      const ext = recorderRef.current.extension.toUpperCase();
+      const activeRec = recorderRef.current;
+      await activeRec.stop();
+      const ext = activeRec.extension.toUpperCase();
       recorderRef.current = null;
       setRecording(false);
       setRecordSecs(0);
@@ -74,11 +89,32 @@ export const MemorySnapshots: React.FC<MemorySnapshotsProps> = ({
       recorderRef.current = rec;
       setRecordSecs(0);
       setRecording(true);
-      setNotice(`Recording ${rec.extension.toUpperCase()}… close or minimize if needed, then press Stop.`);
+      setNotice(`Recording ${rec.extension.toUpperCase()}… you may close this panel to orbit the tree, then press Stop.`);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Unable to start video recording.');
     }
   };
+
+  if (!isOpen) {
+    if (!recording) return null;
+    const mins = Math.floor(recordSecs / 60);
+    const secs = String(recordSecs % 60).padStart(2, '0');
+    return (
+      <div className="fixed top-20 right-4 z-30 pointer-events-auto">
+        <button
+          type="button"
+          onClick={() => void handleToggleRecord()}
+          className="min-h-[40px] px-3.5 rounded-full bg-[#A61C24] border border-[#E5CA94] text-[#F7F1E5] text-xs font-semibold shadow-2xl inline-flex items-center gap-2 hover:bg-[#C4242E]"
+          aria-label="Stop and save video recording"
+        >
+          <span className="w-2.5 h-2.5 rounded-full bg-[#F7F1E5] animate-pulse" aria-hidden="true" />
+          <span className="tabular-nums">REC {mins}:{secs}</span>
+          <Square className="w-3.5 h-3.5 fill-current text-[#E5CA94]" aria-hidden="true" />
+          <span>Stop &amp; Save</span>
+        </button>
+      </div>
+    );
+  }
 
   const handleCapture = async () => {
     setBusy(true);
@@ -257,7 +293,7 @@ export const MemorySnapshots: React.FC<MemorySnapshotsProps> = ({
               ) : (
                 <>
                   <Video className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
-                  <span>Record Video (MP4)</span>
+                  <span>Record Video ({preferredVideoExt})</span>
                 </>
               )}
             </button>

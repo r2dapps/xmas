@@ -20,6 +20,7 @@ const SKY_THEME_COLORS: Record<SkyTheme, { zenith: number; mid: number; horizon:
   aurora_borealis: { zenith: 0x041418, mid: 0x0c3430, horizon: 0x226854 },
   dawn_rose: { zenith: 0x11152b, mid: 0x33243f, horizon: 0x7a4a4c },
   starlit_velvet: { zenith: 0x12081a, mid: 0x251232, horizon: 0x5c273a },
+  bethlehem_night: { zenith: 0x020918, mid: 0x0b2138, horizon: 0x624420 },
 };
 
 const PRESET_SKY_COLORS: Record<
@@ -226,7 +227,10 @@ export function buildSkyAtmosphere(initialPreset: LightingPreset): SkyAtmosphere
       skyUniforms.uHorizon.value.lerp(targetHorizon, 0.08);
 
       bokehMat.opacity = (0.16 + 0.08 * Math.sin(elapsed * 0.9)) * lightRamp;
-      starMat.opacity = 0.65 + 0.18 * Math.sin(elapsed * 0.6);
+      const isBethlehem = skyTheme === 'bethlehem_night';
+      starMat.opacity = (isBethlehem ? 0.8 : 0.65) + 0.18 * Math.sin(elapsed * 0.6);
+      moonHaloMat.color.setHex(isBethlehem ? 0xffdd94 : 0xbcd3ff);
+      moonHaloMat.opacity = isBethlehem ? 0.56 : 0.42;
 
       // Gentle periodic starlight burst in the rear sky (every 6.5s)
       const cycle = elapsed % 6.5;

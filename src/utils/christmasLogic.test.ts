@@ -9,6 +9,7 @@ import {
   refundDecorationCreditOnUndo,
 } from './conflictResolution';
 import {
+  clampDecorationPosition,
   computeNaturalPlacement,
   computeRedoTransition,
   computeUndoTransition,
@@ -16,9 +17,15 @@ import {
   createHistoryEntry,
   generateCascadeDemoDecorations,
   GIFT_SIZE_SCALES,
+  isDecorationOnGround,
   isGroundPlacementType,
+  resolvePlacementSurface,
 } from '../services/decorationService';
-import { getBranchTipSlot } from './treeGeometryMath';
+import {
+  adaptPositionToTreeEnvelope,
+  getBranchTipSlot,
+  getTreeVariantShapeMultiplier,
+} from './treeGeometryMath';
 import {
   detectClockDiscrepancy,
   formatCountdown,
@@ -28,7 +35,11 @@ import {
 import { decodeSignalingBundle, encodeSignalingBundle } from '../services/signalingService';
 import { parseAndValidateBackup, serializeBackup } from './exportImport';
 import { getDailyCarolForDate } from '../services/audioService';
-import { computeSnapshotFrameLayout, wrapDedicationLines } from '../services/snapshotService';
+import {
+  computeSnapshotFrameLayout,
+  getPreferredVideoFormat,
+  wrapDedicationLines,
+} from '../services/snapshotService';
 import { getWaypointForDay } from '../components/AdventMap/StarJourneyMapModal';
 import { ADVENT_BIBLE_DAYS, getAdventDayForDate } from '../data/bibleVerses';
 import {
@@ -305,5 +316,96 @@ test('Church share URL roundtrip and slug parsing use generic universal paramete
   assert.equal(parseChurchSlugFromSearch('?c=sanctuary'), 'sanctuary');
   assert.equal(parseChurchSlugFromSearch('?c=../bad'), null);
 });
+
+test('Feathered Pine ornament envelope places ornaments on outer frond tips and syncs with tree variant shape multipliers', () => {
+  const classicMid = getBranchTipSlot(4).position;
+  const featheredNordic = adaptPositionToTreeEnvelope(classicMid, false, 'feathered', 'nordic_spruce');
+  const normY = Math.min(0.95, Math.max(0, (featheredNordic.y - 0.72) / 4.95));
+  const featheredCone = Math.max(0.24, 1.92 * (1 - normY));
+  const actualRadius = Math.hypot(featheredNordic.x, featheredNordic.z);
+  assert.ok(
+    actualRadius > featheredCone + 0.1,
+    `feathered ornament buried inside fronds: radius ${actualRadius} <= cone ${featheredCone}`,
+  );
+
+  // Wider variants (frosted_cedar) expand radial placement vs alpine_fir (slender)
+  const frostedPos = adaptPositionToTreeEnvelope(classicMid, false, 'classic', 'frosted_cedar');
+  const alpinePos = adaptPositionToTreeEnvelope(classicMid, false, 'classic', 'alpine_fir');
+  assert.ok(
+    Math.hypot(frostedPos.x, frostedPos.z) > Math.hypot(alpinePos.x, alpinePos.z),
+    'frosted_cedar should sit wider than slender alpine_fir',
+  );
+  assert.ok(alpinePos.y > frostedPos.y, 'taller alpine_fir should scale Y higher than frosted_cedar');
+
+  // Legacy feathered_pine variant maps cleanly to unit multiplier
+  assert.deepEqual(getTreeVariantShapeMultiplier('feathered_pine'), { xz: 1, y: 1 });
+
+  // Ground gifts remain anchored on ground regardless of base style
+  const groundGift = { x: 1.8, y: 0.22, z: 0.9 };
+  assert.deepEqual(
+    adaptPositionToTreeEnvelope(groundGift, true, 'feathered', 'alpine_fir'),
+    groundGift,
+  );
+});
+
+test('getPreferredVideoFormat returns safe browser-default fallback when MediaRecorder is unavailable', () => {
+  const fmt = getPreferredVideoFormat();
+  assert.equal(fmt.mime, null);
+  assert.equal(fmt.ext, 'mp4');
+});
+
+test('small gift boxes can attach to tree branches while floor gifts remain anchored under the tree', () => {
+  assert.equal(resolvePlacementSurface('gift_box', undefined, 'small'), 'branch');
+  assert.equal(resolvePlacementSurface('gift_box', undefined, 'medium'), 'ground');
+  assert.equal(resolvePlacementSurface('gift_box', 'branch', 'medium'), 'branch');
+  assert.equal(resolvePlacementSurface('gift_box', 'ground', 'small'), 'ground');
+  assert.equal(resolvePlacementSurface('gift_card', 'branch', 'small'), 'ground');
+
+  const branchGiftPlacement = computeNaturalPlacement('gift_box', 2, GIFT_SIZE_SCALES.small, 'branch');
+  assert.ok(
+    branchGiftPlacement.position.y > 0.7,
+    `expected branch gift elevated on pine tip, got y=${branchGiftPlacement.position.y}`,
+  );
+
+  const branchGift = createDecorationRecord({
+    type: 'gift_box',
+    position: branchGiftPlacement.position,
+    rotation: branchGiftPlacement.rotation,
+    giftSize: 'small',
+    placementSurface: 'branch',
+    message: 'Tiny branch parcel',
+    memoryDate: '2026-12-24',
+    authorName: 'Tester',
+    authorId: 'solo_owner',
+  });
+  assert.equal(isDecorationOnGround(branchGift), false);
+  assert.ok(branchGift.position.y > 0.7);
+
+  // Moving a branch-hung gift preserves elevated Y instead of clamping to floor
+  const moved = clampDecorationPosition({ x: 1.1, y: 2.9, z: 0.4 }, 'gift_box', 'branch');
+  assert.equal(moved.y, 2.9);
+
+  // Legacy floor gift without placementSurface stays recognized as ground
+  assert.equal(
+    isDecorationOnGround({ type: 'gift_box', position: { x: 1.5, y: 0.2, z: 0.8 } }),
+    true,
+  );
+  // Floor gift placement sits on tree skirt
+  const floorGiftPlacement = computeNaturalPlacement('gift_box', 2, GIFT_SIZE_SCALES.large, 'ground');
+  assert.ok(floorGiftPlacement.position.y <= 0.35);
+});
+
+test('Grand Noble Fir base style and Holly & Gold foliage variant compute valid outer branch tip envelopes', () => {
+  const sample = getBranchTipSlot(5).position;
+  const noblePos = adaptPositionToTreeEnvelope(sample, false, 'royal_noble', 'crimson_berry');
+  const radius = Math.hypot(noblePos.x, noblePos.z);
+  assert.ok(radius > 0.3 && radius < 2.3, `noble fir radius out of bounds: ${radius}`);
+  assert.ok(noblePos.y >= 0.85 && noblePos.y <= 5.5, `noble fir y out of bounds: ${noblePos.y}`);
+
+  const mult = getTreeVariantShapeMultiplier('crimson_berry');
+  assert.equal(mult.xz, 1.05);
+  assert.equal(mult.y, 1.02);
+});
+
 
 

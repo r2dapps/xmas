@@ -9,6 +9,8 @@ import {
   TreeVariant,
 } from '../../types/christmas';
 
+import { computeBoughTransforms, getTreeVariantShapeMultiplier } from '../../utils/treeGeometryMath';
+
 const LIGHT_COLOR_PALETTES: Record<LightColorTheme, number[]> = {
   warm_gold: [0xffd27d, 0xffae42, 0xffe8a3],
   multicolor: [0xff3b3b, 0xffd23f, 0x28d160, 0x3898ff, 0xc75cff],
@@ -16,8 +18,9 @@ const LIGHT_COLOR_PALETTES: Record<LightColorTheme, number[]> = {
   frosted_ice: [0xb8e6ff, 0xffffff, 0x7cc4ff],
   aurora_emerald: [0x34d399, 0xd4b475, 0x6ee7b7],
   candy_cane: [0xe6293b, 0xfff6ea],
+  bethlehem_starlight: [0xfff6dd, 0xffd27a, 0x9ecaff],
+  royal_crimson_gold: [0xc81d2c, 0xe8c170, 0xfff1cf],
 };
-import { computeBoughTransforms } from '../../utils/treeGeometryMath';
 
 export interface BuiltTreeHandles {
   root: THREE.Group;
@@ -204,13 +207,14 @@ function createStarRayTexture(): THREE.CanvasTexture {
 
 const VARIANT_PALETTES: Record<
   TreeVariant,
-  { base: number; tip: number; roughness: number; snowMix?: number; goldMix?: number }
+  { base: number; tip: number; roughness: number; snowMix?: number; goldMix?: number; berryMix?: number }
 > = {
   nordic_spruce: { base: 0x0b2a19, tip: 0x1d4d32, roughness: 0.72 },
   alpine_fir: { base: 0x103542, tip: 0x266575, roughness: 0.66, snowMix: 0.12 },
   frosted_cedar: { base: 0x143c2c, tip: 0x92aba0, roughness: 0.58, snowMix: 0.42 },
   white_snow: { base: 0xcbd5dc, tip: 0xf4f7f9, roughness: 0.52, snowMix: 0.65 },
   golden_tips: { base: 0x103a24, tip: 0x265e3b, roughness: 0.62, goldMix: 0.42 },
+  crimson_berry: { base: 0x0a2918, tip: 0x1e5133, roughness: 0.62, berryMix: 0.08, goldMix: 0.11 },
   feathered_pine: { base: 0x0b2a19, tip: 0x1d4d32, roughness: 0.8 },
 };
 
@@ -501,22 +505,110 @@ export function buildChristmasTree(
   root.add(featheredGroup);
   disposables.push(fGeo, fMat);
 
+  // 4c. Grand Noble Fir Sculpted Tiered Cushion Tree Style ('royal_noble')
+  const nobleGroup = new THREE.Group();
+  const nobleTuftSpecs = [
+    { rx: -0.18, ry: 0, rz: 0, sx: 1.05, sy: 0.96, sz: 0.58, tx: 0, ty: 0.5, tz: 0.05 },
+    { rx: -0.1, ry: 0.42, rz: -0.2, sx: 0.78, sy: 0.82, sz: 0.48, tx: -0.22, ty: 0.44, tz: 0.04 },
+    { rx: -0.1, ry: -0.42, rz: 0.2, sx: 0.78, sy: 0.82, sz: 0.48, tx: 0.22, ty: 0.44, tz: 0.04 },
+    { rx: -0.32, ry: 0.22, rz: -0.1, sx: 0.68, sy: 0.74, sz: 0.44, tx: -0.11, ty: 0.58, tz: 0.11 },
+    { rx: -0.32, ry: -0.22, rz: 0.1, sx: 0.68, sy: 0.74, sz: 0.44, tx: 0.11, ty: 0.58, tz: 0.11 },
+    { rx: 0.14, ry: 0, rz: 0, sx: 0.82, sy: 0.72, sz: 0.46, tx: 0, ty: 0.34, tz: -0.06 },
+  ];
+  const nobleParts = nobleTuftSpecs.map((spec) => {
+    const part = new THREE.ConeGeometry(0.36, 0.98, 7, 2);
+    part.scale(spec.sx, spec.sy, spec.sz);
+    part.translate(spec.tx, spec.ty, spec.tz);
+    part.rotateX(spec.rx);
+    part.rotateY(spec.ry);
+    part.rotateZ(spec.rz);
+    return part;
+  });
+  const mergedNoble = mergeGeometries(nobleParts, false);
+  nobleParts.forEach((p) => p.dispose());
+  const nobleGeo = mergedNoble ?? new THREE.ConeGeometry(0.42, 1.04, 7, 2);
+  nobleGeo.rotateX(Math.PI / 2);
+
+  const nobleMat = new THREE.MeshStandardMaterial({
+    map: needleTex,
+    color: 0xffffff,
+    roughness: 0.64,
+    metalness: 0.06,
+  });
+
+  const nobleSlots: Array<{
+    pos: THREE.Vector3;
+    rotY: number;
+    pitch: number;
+    scale: THREE.Vector3;
+    tierFrac: number;
+  }> = [];
+  const nobleTiers = 14;
+  for (let tier = 0; tier < nobleTiers; tier++) {
+    const frac = tier / (nobleTiers - 1);
+    const y = 0.86 + frac * 4.42;
+    const countInTier = Math.max(6, Math.round(28 - frac * 19));
+    const radiusScale = 1.72 * Math.pow(1 - frac * 0.82, 0.92);
+    const widthScale = 1.24 - frac * 0.62;
+    for (let j = 0; j < countInTier; j++) {
+      const jitter = ((tier * 11 + j * 13) % 19) / 19 - 0.5;
+      const angle = (j / countInTier) * Math.PI * 2 + tier * 0.68 + jitter * 0.14;
+      const sVar = 0.92 + (((tier * 5 + j * 3) % 10) / 10) * 0.18;
+      // Gently upturned noble-fir bough attitude (lush sculpted cushions)
+      const pitch = 0.08 - frac * 0.24 + jitter * 0.06;
+      nobleSlots.push({
+        pos: new THREE.Vector3(Math.cos(angle) * 0.12, y + jitter * 0.07, Math.sin(angle) * 0.12),
+        rotY: -angle + Math.PI / 2,
+        pitch,
+        scale: new THREE.Vector3(widthScale * sVar, widthScale * 0.96 * sVar, radiusScale * sVar),
+        tierFrac: frac,
+      });
+    }
+  }
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2;
+    nobleSlots.push({
+      pos: new THREE.Vector3(Math.cos(a) * 0.05, 5.2, Math.sin(a) * 0.05),
+      rotY: a,
+      pitch: -1.18,
+      scale: new THREE.Vector3(0.46, 0.46, 0.54),
+      tierFrac: 1,
+    });
+  }
+
+  const nobleMesh = new THREE.InstancedMesh(nobleGeo, nobleMat, nobleSlots.length);
+  nobleMesh.castShadow = true;
+  nobleMesh.receiveShadow = true;
+  nobleSlots.forEach((slot, idx) => {
+    dummy.position.copy(slot.pos);
+    dummy.rotation.set(0, 0, 0);
+    dummy.rotateY(slot.rotY);
+    dummy.rotateX(slot.pitch);
+    dummy.scale.copy(slot.scale);
+    dummy.updateMatrix();
+    nobleMesh.setMatrixAt(idx, dummy.matrix);
+  });
+  nobleMesh.instanceMatrix.needsUpdate = true;
+  nobleMesh.computeBoundingSphere();
+  nobleGroup.add(nobleMesh);
+  nobleGroup.visible = false;
+  root.add(nobleGroup);
+  disposables.push(nobleGeo, nobleMat);
+
   const applyVariantColors = (variant: TreeVariant, baseStyle: TreeBaseStyle = 'classic') => {
     const isFeathered = baseStyle === 'feathered' || variant === 'feathered_pine';
-    foliageMesh.visible = !isFeathered;
+    const isNoble = !isFeathered && baseStyle === 'royal_noble';
+    foliageMesh.visible = !isFeathered && !isNoble;
     featheredGroup.visible = isFeathered;
-    const pal = VARIANT_PALETTES[variant] ?? VARIANT_PALETTES.nordic_spruce;
+    nobleGroup.visible = isNoble;
+    const resolvedVariant: TreeVariant =
+      variant === 'feathered_pine' ? 'nordic_spruce' : variant;
+    const pal = VARIANT_PALETTES[resolvedVariant] ?? VARIANT_PALETTES.nordic_spruce;
     foliageMaterial.roughness = pal.roughness;
+    nobleMat.roughness = Math.max(0.48, pal.roughness - 0.05);
     baseColor.setHex(pal.base);
     tipColor.setHex(pal.tip);
-    const shapeMult =
-      variant === 'alpine_fir'
-        ? { xz: 0.86, y: 1.06 }
-        : variant === 'frosted_cedar' || variant === 'white_snow'
-          ? { xz: 1.12, y: 0.98 }
-          : variant === 'golden_tips'
-            ? { xz: 1.04, y: 1.03 }
-            : { xz: 1.0, y: 1.0 };
+    const shapeMult = getTreeVariantShapeMultiplier(resolvedVariant);
 
     trunkMesh.scale.set(1, shapeMult.y, 1);
     trunkMesh.position.y = 2.95 * shapeMult.y;
@@ -524,23 +616,30 @@ export function buildChristmasTree(
     innerCoreMesh.position.y = 2.95 * shapeMult.y;
     crownLeadMesh.scale.set(shapeMult.xz, shapeMult.y, shapeMult.xz);
     crownLeadMesh.position.y = 5.38 * shapeMult.y;
-    innerCoreMat.color.setHex(variant === 'white_snow' ? 0xb5c2ca : 0x0a2a18);
+    innerCoreMat.color.setHex(resolvedVariant === 'white_snow' ? 0xb5c2ca : 0x0a2a18);
     crownLeadMat.color.setHex(
-      variant === 'white_snow'
+      resolvedVariant === 'white_snow'
         ? 0xdce5ea
-        : variant === 'alpine_fir'
+        : resolvedVariant === 'alpine_fir'
           ? 0x174f5c
           : 0x164a2c,
     );
     topperGroup.position.y = 6.02 * shapeMult.y;
     ribbonMesh.scale.set(shapeMult.xz, shapeMult.y, shapeMult.xz);
-    if (variant === 'alpine_fir') {
+    boughRaycastProxy.scale.set(shapeMult.xz, shapeMult.y, shapeMult.xz);
+    boughRaycastProxy.position.y = 3.1 * shapeMult.y;
+    garlandWire.scale.set(shapeMult.xz, shapeMult.y, shapeMult.xz);
+    fairyBulbsMesh.scale.set(shapeMult.xz, shapeMult.y, shapeMult.xz);
+    featheredGroup.scale.set(shapeMult.xz, shapeMult.y, shapeMult.xz);
+    nobleGroup.scale.set(shapeMult.xz, shapeMult.y, shapeMult.xz);
+
+    if (resolvedVariant === 'alpine_fir') {
       ribbonMat.color.setHex(0xdbe8f5);
       ribbonMat.emissive.setHex(0x1f3548);
-    } else if (variant === 'frosted_cedar') {
+    } else if (resolvedVariant === 'frosted_cedar' || resolvedVariant === 'crimson_berry') {
       ribbonMat.color.setHex(0xb41f2a);
       ribbonMat.emissive.setHex(0x3a080d);
-    } else if (variant === 'white_snow') {
+    } else if (resolvedVariant === 'white_snow') {
       ribbonMat.color.setHex(0x9e1b24);
       ribbonMat.emissive.setHex(0x33070b);
     } else {
@@ -548,28 +647,50 @@ export function buildChristmasTree(
       ribbonMat.emissive.setHex(0x3b270b);
     }
 
+    const accentColor = new THREE.Color();
+    const pickFoliageColor = (
+      idx: number,
+      tierFrac: number,
+      out: THREE.Color,
+      snowHex: number,
+      goldHex: number,
+    ) => {
+      const rand = ((idx * 37) % 100) / 100;
+      if (pal.berryMix && rand < pal.berryMix) {
+        accentColor.setHex(0x8e1924);
+        out.copy(baseColor).lerp(accentColor, 0.54);
+      } else if (pal.snowMix && rand < pal.snowMix) {
+        out.setHex(snowHex);
+      } else if (pal.goldMix && rand < (pal.berryMix ?? 0) + pal.goldMix) {
+        accentColor.setHex(goldHex);
+        out.copy(tipColor).lerp(accentColor, 0.62);
+      } else {
+        const mix = (((idx * 17) % 100) / 100) * 0.48 + tierFrac * 0.42;
+        out.copy(baseColor).lerp(tipColor, Math.min(1, mix));
+      }
+    };
+
     if (isFeathered) {
-      const fStyle = variant === 'feathered_pine' ? 'nordic_spruce' : variant;
-      const fPal = VARIANT_PALETTES[fStyle];
-      fMat.roughness = fPal.roughness;
+      fMat.roughness = pal.roughness;
       const fColor = new THREE.Color();
       for (let i = 0; i < featheredMesh.count; i++) {
-        const rand = ((i * 37) % 100) / 100;
-        if (fPal.snowMix && rand < fPal.snowMix) {
-          fColor.setHex(0xd6e1e8);
-        } else if (fPal.goldMix && rand < fPal.goldMix) {
-          fColor.setHex(0xc9a864);
-        } else if (fStyle === 'alpine_fir') {
-          fColor.setHSL(0.5 + rand * 0.03, 0.45, 0.16 + rand * 0.08);
-        } else if (fStyle === 'white_snow') {
-          fColor.setHSL(0.55, 0.08, 0.68 + rand * 0.09);
-        } else {
-          fColor.setHSL(0.39 + rand * 0.03, 0.56, 0.14 + rand * 0.08);
-        }
+        const tierMix = i / Math.max(1, featheredMesh.count - 1);
+        pickFoliageColor(i, tierMix, fColor, 0xdbe5ec, 0xc9a864);
         featheredMesh.setColorAt(i, fColor);
       }
       if (featheredMesh.instanceColor) {
         featheredMesh.instanceColor.needsUpdate = true;
+      }
+      return;
+    }
+
+    if (isNoble) {
+      nobleSlots.forEach((slot, idx) => {
+        pickFoliageColor(idx, slot.tierFrac, instanceColor, 0xedf4f8, 0xd9b878);
+        nobleMesh.setColorAt(idx, instanceColor);
+      });
+      if (nobleMesh.instanceColor) {
+        nobleMesh.instanceColor.needsUpdate = true;
       }
       return;
     }
@@ -583,15 +704,7 @@ export function buildChristmasTree(
       dummy.updateMatrix();
       foliageMesh.setMatrixAt(idx, dummy.matrix);
 
-      const rand = ((idx * 37) % 100) / 100;
-      if (pal.snowMix && rand < pal.snowMix) {
-        instanceColor.setHex(0xeaf2f6);
-      } else if (pal.goldMix && rand < pal.goldMix) {
-        instanceColor.setHex(0xd4b475);
-      } else {
-        const mix = (((idx * 17) % 100) / 100) * 0.48 + b.tierFrac * 0.42;
-        instanceColor.copy(baseColor).lerp(tipColor, Math.min(1, mix));
-      }
+      pickFoliageColor(idx, b.tierFrac, instanceColor, 0xeaf2f6, 0xd4b475);
       foliageMesh.setColorAt(idx, instanceColor);
     });
     foliageMesh.instanceMatrix.needsUpdate = true;
@@ -615,13 +728,12 @@ export function buildChristmasTree(
   for (let i = 0; i <= 96; i++) {
     const t = i / 96;
     const y = 1.08 + t * 3.98 + Math.sin(t * Math.PI * 10) * 0.08;
-    const r = Math.max(0.24, 1.72 * (1 - t * 0.86));
+    const r = Math.max(0.26, 1.84 * (1 - t * 0.86));
     const theta = t * Math.PI * 2 * ribbonTurns + 0.5;
     ribbonPts.push(new THREE.Vector3(Math.cos(theta) * r, y, Math.sin(theta) * r));
   }
   const ribbonCurve = new THREE.CatmullRomCurve3(ribbonPts);
-  const ribbonGeo = new THREE.TubeGeometry(ribbonCurve, 110, 0.045, 4, false);
-  ribbonGeo.scale(1.0, 0.34, 1.0);
+  const ribbonGeo = new THREE.TubeGeometry(ribbonCurve, 110, 0.026, 6, false);
   const ribbonMat = new THREE.MeshPhysicalMaterial({
     color: 0xe3c27a,
     metalness: 0.78,
@@ -668,6 +780,7 @@ export function buildChristmasTree(
     spiral: [],
     vertical_cascade: [],
     ring_tiers: [],
+    cathedral_drape: [],
   };
   for (let i = 0; i < bulbCount; i++) {
     const t = i / (bulbCount - 1);
@@ -699,6 +812,15 @@ export function buildChristmasTree(
     bulbPatterns.ring_tiers.push(
       new THREE.Vector3(Math.cos(rTheta) * rR, rY, Math.sin(rTheta) * rR),
     );
+
+    // 4. Scalloped Cathedral Swag Drapes (6 festive catenary tiers)
+    const swagDip = Math.abs(Math.sin(rTheta * 3 + ringIdx * 0.5)) * (0.28 * (1 - ringFrac * 0.55));
+    const cY = Math.max(0.95, rY - swagDip);
+    const cR = Math.max(0.26, 1.84 * (1 - ((cY - 0.95) / 4.4) * 0.84));
+    bulbPatterns.cathedral_drape.push(
+      new THREE.Vector3(Math.cos(rTheta) * cR, cY, Math.sin(rTheta) * cR),
+    );
+
     dummy.position.copy(spPt);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.setScalar(1);
@@ -859,6 +981,19 @@ export function buildChristmasTree(
           const flash = Math.pow(Math.max(0, Math.sin(elapsed * 7.5 + i * 2.31)), 6);
           wave = 0.75 + 0.65 * flash;
           colorGain = hdrGain * (0.45 + 1.35 * flash);
+        } else if (lightAnimation === 'candle_flicker') {
+          const flame =
+            0.5 +
+            0.28 * Math.sin(elapsed * 5.2 + i * 1.9) +
+            0.22 * Math.sin(elapsed * 11.7 + i * 3.7);
+          wave = 0.82 + 0.36 * flame;
+          colorGain = hdrGain * (0.68 + 0.72 * flame);
+        } else if (lightAnimation === 'aurora_sweep') {
+          const angle = Math.atan2(pt.z, pt.x);
+          const ribbon = 0.5 + 0.5 * Math.sin(elapsed * 2.1 - pt.y * 1.15 + angle * 1.6);
+          paletteIdx = Math.floor(ribbon * palette.length) % palette.length;
+          wave = 0.78 + 0.52 * ribbon;
+          colorGain = hdrGain * (0.55 + 1.05 * ribbon);
         }
 
         dummy.position.copy(pt);
@@ -877,6 +1012,10 @@ export function buildChristmasTree(
       }
     },
     dispose: () => {
+      foliageMesh.dispose();
+      featheredMesh.dispose();
+      nobleMesh.dispose();
+      fairyBulbsMesh.dispose();
       disposables.forEach((d) => d.dispose());
     },
   };

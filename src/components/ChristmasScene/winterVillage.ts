@@ -406,25 +406,25 @@ export function buildWinterVillage(): WinterVillageHandles {
   });
 
   // =========================================================================
-  // 6. DISTANT STONE VIADUCT BRIDGE (Inspired by Golden Line, z = -17.5)
+  // 6. DISTANT STONE VIADUCT BRIDGE (Spans wide into hills so train stays on deck)
   // =========================================================================
   const viaduct = new THREE.Group();
   viaduct.position.set(0, 0, -17.5);
-  const deckGeo = track(new THREE.BoxGeometry(28, 0.45, 1.55));
+  const deckGeo = track(new THREE.BoxGeometry(42, 0.45, 1.55));
   const deckMesh = new THREE.Mesh(deckGeo, stoneMat);
   deckMesh.position.y = 3.1;
   viaduct.add(deckMesh);
 
-  const deckSnowGeo = track(new THREE.BoxGeometry(28, 0.12, 1.62));
+  const deckSnowGeo = track(new THREE.BoxGeometry(42, 0.12, 1.62));
   const deckSnow = new THREE.Mesh(deckSnowGeo, snowCapMat);
   deckSnow.position.y = 3.36;
   viaduct.add(deckSnow);
 
   const pierGeo = track(new THREE.BoxGeometry(0.85, 3.2, 1.35));
-  const pierCount = 7;
+  const pierCount = 11;
   const pierInst = new THREE.InstancedMesh(pierGeo, stoneMat, pierCount);
   for (let i = 0; i < pierCount; i++) {
-    dummy.position.set(-12 + i * 4, 1.45, 0);
+    dummy.position.set(-20 + i * 4, 1.45, 0);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
@@ -461,7 +461,7 @@ export function buildWinterVillage(): WinterVillageHandles {
   group.add(tieInst);
 
   // Second trail: Viaduct railway track + distant viaduct express train
-  const viaductRailGeo = track(new THREE.BoxGeometry(28, 0.06, 0.06));
+  const viaductRailGeo = track(new THREE.BoxGeometry(42, 0.06, 0.06));
   [-0.22, 0.22].forEach((rz) => {
     const vr = new THREE.Mesh(viaductRailGeo, darkIronMat);
     vr.position.set(0, 3.45, -17.5 + rz);
@@ -665,6 +665,7 @@ export function buildWinterVillage(): WinterVillageHandles {
     candlelit_village: { valley: 0xdfd2be, plaza: 0x4b3626 },
     frozen_lake: { valley: 0xdbe9f2, plaza: 0x7fb4d4, plazaRough: 0.14, plazaMetal: 0.48 },
     pine_hills: { valley: 0xc5d6cb, plaza: 0x213529 },
+    nativity_courtyard: { valley: 0xd5c9b6, plaza: 0x5d4736, plazaRough: 0.9, plazaMetal: 0.04 },
   };
 
   let lastTrainAngle = 0;
@@ -726,11 +727,18 @@ export function buildWinterVillage(): WinterVillageHandles {
         car.rotation.y = -a;
       });
 
-      // Viaduct express train glides left-to-right across the stone bridge
-      const vx = ((elapsed * 1.45) % 36) - 18;
+      // Viaduct express train glides left-to-right staying fully on the 42-unit stone bridge
+      const vx = ((elapsed * 1.45) % 34) - 15.5;
       viaductTrainGroup.position.x = vx;
     },
     dispose: () => {
+      trunkInst.dispose();
+      tier1Inst.dispose();
+      tier2Inst.dispose();
+      tier3Inst.dispose();
+      tier4Inst.dispose();
+      pierInst.dispose();
+      tieInst.dispose();
       disposables.forEach((d) => d.dispose());
     },
   };

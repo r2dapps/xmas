@@ -208,7 +208,7 @@ export const InvitationModal: React.FC<InvitationModalProps> = ({
               Pair Partner
             </h2>
             <p className="text-[11px] text-[#CFC4B0] mt-0.5">
-              Direct P2P WebRTC · End-to-end encrypted
+              Direct P2P WebRTC · DTLS encrypted (ECDH E2EE in Manual mode)
             </p>
           </div>
           <button
@@ -689,7 +689,7 @@ export const InvitationModal: React.FC<InvitationModalProps> = ({
 
             <div className="pt-3 border-t border-[#D4B475]/15 flex items-center gap-2 text-[11px] text-[#CFC4B0]/80">
               <Lock className="w-3.5 h-3.5 text-[#D4B475] shrink-0" aria-hidden="true" />
-              <span>Includes free STUN + OpenRelay TURN for cross-Wi-Fi, hotspot, and local Wi-Fi connections.</span>
+              <span>Uses direct P2P WebRTC with STUN (plus optional TURN relay via VITE_TURN_URLS for strict firewalls).</span>
             </div>
           </div>
         )}

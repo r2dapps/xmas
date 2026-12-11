@@ -22,6 +22,7 @@ interface ArOverlayHudProps {
   captureTreeCanvas: () => string | null;
   onLaunchWebXr: (
     overlayEl: HTMLElement | null,
+    onSessionEnd?: () => void,
   ) => Promise<{ ok: boolean; end?: () => Promise<void>; error?: string }>;
   dedication: string;
   onExitAr: () => void;
@@ -53,7 +54,7 @@ export const ArOverlayHud: React.FC<ArOverlayHudProps> = ({
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const xrEndRef = useRef<(() => Promise<void>) | null>(null);
 
-  // Check native WebXR immersive-ar availability
+  // Check native WebXR immersive-ar availability & cleanup active session on unmount
   useEffect(() => {
     const xrNav = navigator as Navigator & {
       xr?: { isSessionSupported?: (mode: string) => Promise<boolean> };
@@ -64,6 +65,12 @@ export const ArOverlayHud: React.FC<ArOverlayHudProps> = ({
         .then((ok) => setXrSupported(ok))
         .catch(() => setXrSupported(false));
     }
+    return () => {
+      if (xrEndRef.current) {
+        void xrEndRef.current();
+        xrEndRef.current = null;
+      }
+    };
   }, []);
 
   // Start universal live camera backdrop stream cleanly
@@ -111,10 +118,7 @@ export const ArOverlayHud: React.FC<ArOverlayHudProps> = ({
   const entry = ADVENT_BIBLE_DAYS[selectedDay - 1] ?? ADVENT_BIBLE_DAYS[0];
   const dayLabel = `Dec ${selectedDay} · ${entry.referenceEn}`;
 
-  const composeArBackdropAndTree = (): string | null => {
-    const treePng = captureTreeCanvas();
-    if (!treePng) return null;
-
+  const composeArBackdrop = (): string | null => {
     const canvas = document.createElement('canvas');
     const videoEl = videoRef.current;
     const width = videoEl?.videoWidth || window.innerWidth || 1080;
@@ -122,7 +126,7 @@ export const ArOverlayHud: React.FC<ArOverlayHudProps> = ({
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return treePng;
+    if (!ctx) return null;
 
     if (cameraReady && videoEl && videoEl.readyState >= 2) {
       if (facingMode === 'user') {
@@ -153,7 +157,7 @@ export const ArOverlayHud: React.FC<ArOverlayHudProps> = ({
       if (!treeTransparentUrl) {
         throw new Error('3D tree canvas not ready.');
       }
-      const bgUrl = composeArBackdropAndTree();
+      const bgUrl = composeArBackdrop();
 
       const mergedUrl = await new Promise<string>((resolve) => {
         const out = document.createElement('canvas');
@@ -252,7 +256,11 @@ export const ArOverlayHud: React.FC<ArOverlayHudProps> = ({
       setXrNotice(null);
       return;
     }
-    const res = await onLaunchWebXr(overlayRef.current);
+    const res = await onLaunchWebXr(overlayRef.current, () => {
+      xrEndRef.current = null;
+      setXrActive(false);
+      setXrNotice(null);
+    });
     if (res.ok) {
       xrEndRef.current = res.end ?? null;
       setXrActive(true);

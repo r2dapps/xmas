@@ -12,6 +12,7 @@ import {
   OrnamentColorVariant,
   OrnamentType,
   PinAuthRecord,
+  PlacementSurface,
   RoomState,
   SnapshotRecord,
   SynchronizationState,
@@ -85,6 +86,7 @@ interface PendingPlacement {
   type: OrnamentType;
   colorVariant: OrnamentColorVariant;
   giftSize: GiftSize;
+  placementSurface: PlacementSurface;
   message: string;
   memoryDate: string;
   isPrivateWish: boolean;
@@ -159,10 +161,14 @@ export default function App() {
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [toast, setToast] = useState<string | null>(null);
+  const [pendingJoinRoomCode, setPendingJoinRoomCode] = useState<string | null>(null);
 
   const captureCanvasRef = useRef<(() => string | null) | null>(null);
   const startXrRef = useRef<
-    | ((overlayEl: HTMLElement | null) => Promise<{
+    | ((
+        overlayEl: HTMLElement | null,
+        onSessionEnd?: () => void,
+      ) => Promise<{
         ok: boolean;
         end?: () => Promise<void>;
         error?: string;
@@ -302,9 +308,7 @@ export default function App() {
           setSettings(loadedSettings);
           setMode(joinRoomParam ? 'together' : loadedSettings.preferredMode);
           if (joinRoomParam) {
-            setEnteredScene(true);
-            setActiveModal('invitation');
-            void webrtc.joinRoom(joinRoomParam, loadedSettings.participantName).catch(() => {});
+            setPendingJoinRoomCode(joinRoomParam);
           }
         }
       } finally {
@@ -362,6 +366,23 @@ export default function App() {
     }
   }, [unlocked, enteredScene, settings.soundVolume, settings.soundMuted, settings.carolMode]);
 
+  // Keep settings.soundMuted synced if user unmutes via mini-player, day chime, or custom tracks
+  useEffect(() => {
+    if (!unlocked || !enteredScene) return;
+    let prevMuted = audioService.getPlaybackState().muted;
+    return audioService.subscribePlayback((state) => {
+      if (prevMuted && !state.muted) {
+        setSettings((prev) => {
+          if (!prev.soundMuted) return prev;
+          const next = { ...prev, soundMuted: false };
+          void settingsStore.save(next);
+          return next;
+        });
+      }
+      prevMuted = state.muted;
+    });
+  }, [unlocked, enteredScene]);
+
   // Shared Room & WebRTC wiring
   const sharedRoom = useSharedRoom({
     localKey,
@@ -413,6 +434,19 @@ export default function App() {
     onAutoRefresh: handleAutoRefreshAvailability,
   });
 
+  // Join ?room=CODE only after PIN unlock and vault load have completed
+  useEffect(() => {
+    if (!unlocked || booting || !pendingJoinRoomCode) return;
+    const code = pendingJoinRoomCode;
+    setPendingJoinRoomCode(null);
+    setMode('together');
+    setEnteredScene(true);
+    setActiveModal('invitation');
+    void webrtc.joinRoom(code, settings.participantName || 'Guest').catch((err) => {
+      showToast(err instanceof Error ? err.message : `Could not join room ${code}.`);
+    });
+  }, [unlocked, booting, pendingJoinRoomCode, settings.participantName, webrtc, showToast]);
+
   // Active mode pointers (strictly isolated Solo vs Together)
   const activeTree = mode === 'solo' ? soloTree : togetherTree;
   const setActiveTree = mode === 'solo' ? setSoloTree : setTogetherTree;
@@ -426,7 +460,7 @@ export default function App() {
 
   const undoRedo = useUndoRedo();
 
-  const { setVariant, setLighting, toggleChristmasEveLight, setDedication, persistTree } =
+  const { setVariant, setLighting, toggleChristmasEveLight, setChristmasEveCeremony, persistTree } =
     useTreeState({
       mode,
       tree: activeTree,
@@ -693,9 +727,7 @@ export default function App() {
       setActiveDecorations(restoredDecs);
       await persistTree(restoredTree);
       if (mode === 'solo') {
-        for (const dec of restoredDecs) {
-          await soloDatabase.saveDecoration(dec);
-        }
+        await soloDatabase.replaceDecorations(restoredDecs);
       } else {
         await togetherDatabase.commitTogetherMutation({
           decorations: restoredDecs,
@@ -937,6 +969,7 @@ export default function App() {
         decorations={displayedDecorations}
         selectedDecorationId={selectedDecorationId}
         placementModeActive={Boolean(pendingPlacement) && !demoActive && !sanctuaryView}
+        placementSurface={pendingPlacement?.placementSurface}
         cameraPreset={cameraPreset}
         cameraPresetTrigger={cameraPresetTrigger}
         demoAnimationKey={demoAnimationKey}
@@ -980,9 +1013,9 @@ export default function App() {
           }
           videoRef={arVideoRef}
           captureTreeCanvas={() => captureCanvasRef.current?.() ?? null}
-          onLaunchWebXr={(el) =>
+          onLaunchWebXr={(el, onSessionEnd) =>
             startXrRef.current
-              ? startXrRef.current(el)
+              ? startXrRef.current(el, onSessionEnd)
               : Promise.resolve({ ok: false, error: '3D scene is still loading.' })
           }
           dedication={activeTree.dedication}
@@ -1023,6 +1056,8 @@ export default function App() {
               'frosted_ice',
               'aurora_emerald',
               'candy_cane',
+              'bethlehem_starlight',
+              'royal_crimson_gold',
             ];
             const labels: Record<NonNullable<AppSettings['lightColorTheme']>, string> = {
               warm_gold: 'Warm Champagne Gold',
@@ -1031,6 +1066,8 @@ export default function App() {
               frosted_ice: 'Frosted Winter Ice',
               aurora_emerald: 'Aurora Emerald & Gold',
               candy_cane: 'Candy Cane Red & Pearl',
+              bethlehem_starlight: 'Bethlehem Starlight',
+              royal_crimson_gold: 'Royal Crimson & Gold',
             };
             const cur = settings.lightColorTheme ?? 'warm_gold';
             const next = order[(order.indexOf(cur) + 1) % order.length];
@@ -1046,6 +1083,8 @@ export default function App() {
               'wave',
               'breathing',
               'sparkle',
+              'candle_flicker',
+              'aurora_sweep',
             ];
             const labels: Record<NonNullable<AppSettings['lightAnimation']>, string> = {
               twinkle: 'Warm Twinkle',
@@ -1053,6 +1092,8 @@ export default function App() {
               wave: 'Vertical Wave',
               breathing: 'Gentle Breathing',
               sparkle: 'Starlight Sparkle',
+              candle_flicker: 'Candlelight Flicker',
+              aurora_sweep: 'Aurora Ribbon Sweep',
             };
             const cur = settings.lightAnimation ?? 'twinkle';
             const next = order[(order.indexOf(cur) + 1) % order.length];
@@ -1064,11 +1105,13 @@ export default function App() {
               'spiral',
               'vertical_cascade',
               'ring_tiers',
+              'cathedral_drape',
             ];
             const labels: Record<NonNullable<AppSettings['lightPattern']>, string> = {
               spiral: 'Classic Spiral Garland',
               vertical_cascade: 'Vertical Cascade Strands',
               ring_tiers: 'Concentric Ring Tiers',
+              cathedral_drape: 'Cathedral Swag Drapes',
             };
             const cur = settings.lightPattern ?? 'spiral';
             const next = order[(order.indexOf(cur) + 1) % order.length];
@@ -1089,7 +1132,12 @@ export default function App() {
           skyTheme={settings.skyTheme ?? 'evening_pine'}
           groundTheme={settings.groundTheme ?? 'christmas_plaza'}
           bloomStrength={settings.bloomStrength ?? 0.03}
-          onChangeTreeBase={(base) => handleUpdateSettings({ treeBaseStyle: base })}
+          onChangeTreeBase={(base) => {
+            handleUpdateSettings({ treeBaseStyle: base });
+            if (base !== 'feathered' && activeTree.variant === 'feathered_pine') {
+              setVariant('nordic_spruce');
+            }
+          }}
           onChangeTreeVariant={(variant) => setVariant(variant)}
           onChangeSkyTheme={(sky) => handleUpdateSettings({ skyTheme: sky })}
           onChangeGroundTheme={(ground) => handleUpdateSettings({ groundTheme: ground })}
@@ -1203,8 +1251,7 @@ export default function App() {
       />
 
       <BibleVerses
-        isOpen={activeModal === 'bible' || activeModal === 'starmap'}
-        initialTab={activeModal === 'starmap' ? 'map' : 'verse'}
+        isOpen={activeModal === 'bible'}
         language={settings.verseLanguage}
         christmasEveLit={activeTree.christmasEveLit}
         onChangeLanguage={(lang) => handleUpdateSettings({ verseLanguage: lang })}
@@ -1264,8 +1311,7 @@ export default function App() {
         onRestoreStage={handleRestoreStage}
         onDeleteSnapshot={handleDeleteSnapshot}
         onToggleChristmasEveCeremony={(dedication) => {
-          setDedication(dedication, !activeTree.christmasEveLit);
-          toggleChristmasEveLight();
+          setChristmasEveCeremony(dedication);
           audioService.playSoftChime();
         }}
         onClose={() => setActiveModal('none')}

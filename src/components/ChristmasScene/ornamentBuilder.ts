@@ -355,6 +355,9 @@ export function buildOrnamentGroup(
     }
 
     case 'gift_box': {
+      const isBranchGift =
+        dec.placementSurface === 'branch' ||
+        (dec.placementSurface === undefined && dec.position.y > 0.58);
       const boxColor =
         dec.colorVariant === 'crimson'
           ? 0x9e1b24
@@ -367,39 +370,52 @@ export function buildOrnamentGroup(
                 : 0xc5a261;
       const boxMat = new THREE.MeshStandardMaterial({
         color: boxColor,
-        roughness: 0.7,
-        metalness: 0.12,
+        roughness: isBranchGift ? 0.42 : 0.7,
+        metalness: isBranchGift ? 0.24 : 0.12,
       });
       disposables.push(boxMat);
 
-      const useCrimsonRibbon = dec.colorVariant === 'gold' || dec.colorVariant === 'ivory' || dec.colorVariant === 'silver';
+      const useCrimsonRibbon =
+        dec.colorVariant === 'gold' ||
+        dec.colorVariant === 'ivory' ||
+        dec.colorVariant === 'silver';
       const ribbonMat = useCrimsonRibbon ? crimsonRibbonMat : champagneAccent;
 
-      // Distinct proportions based on giftSize
-      const w = dec.giftSize === 'large' ? 0.42 : dec.giftSize === 'small' ? 0.3 : 0.36;
-      const h = dec.giftSize === 'large' ? 0.32 : dec.giftSize === 'small' ? 0.22 : 0.28;
-      const d = dec.giftSize === 'large' ? 0.42 : dec.giftSize === 'small' ? 0.3 : 0.36;
+      // Branch-hung miniature parcel ornament vs full floor present proportions
+      const branchFactor = isBranchGift ? 0.8 : 1;
+      const w = (dec.giftSize === 'large' ? 0.42 : dec.giftSize === 'small' ? 0.3 : 0.36) * branchFactor;
+      const h = (dec.giftSize === 'large' ? 0.32 : dec.giftSize === 'small' ? 0.24 : 0.28) * branchFactor;
+      const d = (dec.giftSize === 'large' ? 0.42 : dec.giftSize === 'small' ? 0.3 : 0.36) * branchFactor;
+      const ribThick = 0.055 * branchFactor;
 
       const boxGeo = new THREE.BoxGeometry(w, h, d);
       registerMesh(new THREE.Mesh(boxGeo, boxMat), boxGeo);
 
-      const ribbonA = new THREE.BoxGeometry(w + 0.012, h + 0.012, 0.055);
+      const ribbonA = new THREE.BoxGeometry(w + 0.012 * branchFactor, h + 0.012 * branchFactor, ribThick);
       registerMesh(new THREE.Mesh(ribbonA, ribbonMat), ribbonA);
 
-      const ribbonB = new THREE.BoxGeometry(0.055, h + 0.012, d + 0.012);
+      const ribbonB = new THREE.BoxGeometry(ribThick, h + 0.012 * branchFactor, d + 0.012 * branchFactor);
       registerMesh(new THREE.Mesh(ribbonB, ribbonMat), ribbonB);
 
-      const bowGeo = new THREE.TorusGeometry(0.055, 0.015, 8, 16);
+      const bowGeo = new THREE.TorusGeometry(0.055 * branchFactor, 0.015 * branchFactor, 8, 16);
       const bow1 = new THREE.Mesh(bowGeo, ribbonMat);
-      bow1.position.set(-0.045, h / 2 + 0.025, 0);
+      bow1.position.set(-0.045 * branchFactor, h / 2 + 0.025 * branchFactor, 0);
       bow1.rotation.y = 0.4;
       registerMesh(bow1, bowGeo);
 
       const bow2 = new THREE.Mesh(bowGeo, ribbonMat);
-      bow2.position.set(0.045, h / 2 + 0.025, 0);
+      bow2.position.set(0.045 * branchFactor, h / 2 + 0.025 * branchFactor, 0);
       bow2.rotation.y = -0.4;
       group.add(bow2);
       bow2.userData.decorationId = dec.id;
+
+      if (isBranchGift) {
+        // Golden hanging ring perched neatly above the ribbon bow
+        const hookGeo = new THREE.TorusGeometry(0.024, 0.005, 8, 16);
+        const hook = new THREE.Mesh(hookGeo, champagneAccent);
+        hook.position.set(0, h / 2 + 0.048, 0);
+        registerMesh(hook, hookGeo);
+      }
       break;
     }
 

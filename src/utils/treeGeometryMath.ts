@@ -104,9 +104,20 @@ export function getBranchTipSlot(index: number): {
   };
 }
 
+export function getTreeVariantShapeMultiplier(treeVariant: TreeVariant = 'nordic_spruce'): {
+  xz: number;
+  y: number;
+} {
+  if (treeVariant === 'alpine_fir') return { xz: 0.86, y: 1.06 };
+  if (treeVariant === 'frosted_cedar' || treeVariant === 'white_snow') return { xz: 1.12, y: 0.98 };
+  if (treeVariant === 'golden_tips') return { xz: 1.04, y: 1.03 };
+  if (treeVariant === 'crimson_berry') return { xz: 1.05, y: 1.02 };
+  return { xz: 1.0, y: 1.0 };
+}
+
 /**
  * Adapts a stored ornament coordinate so branch-hung decorations always sit flush
- * on the active tree silhouette (Classic Pine vs Feathered Frond and variant width/height).
+ * on the active tree silhouette (Classic Pine, Feathered Frond, or Grand Noble Fir).
  */
 export function adaptPositionToTreeEnvelope(
   pos: Vector3Tuple,
@@ -116,35 +127,47 @@ export function adaptPositionToTreeEnvelope(
 ): Vector3Tuple {
   if (isGround) return pos;
 
-  const shapeMult =
-    treeVariant === 'alpine_fir'
-      ? { xz: 0.86, y: 1.06 }
-      : treeVariant === 'frosted_cedar' || treeVariant === 'white_snow'
-        ? { xz: 1.12, y: 0.98 }
-        : treeVariant === 'golden_tips'
-          ? { xz: 1.04, y: 1.03 }
-          : { xz: 1.0, y: 1.0 };
-
+  const shapeMult = getTreeVariantShapeMultiplier(treeVariant);
   const isFeathered = treeBaseStyle === 'feathered' || treeVariant === 'feathered_pine';
+
   if (isFeathered) {
     const fBaseY = 0.72;
     const fHeight = 4.95;
     const fBaseRadius = 1.92;
-    const clampedY = Math.min(5.25, Math.max(0.85, pos.y));
-    const normY = Math.min(0.95, Math.max(0, (clampedY - fBaseY) / fHeight));
-    const frondTipR = Math.max(0.24, fBaseRadius * (1 - normY) * 0.88);
+    const scaledY = Math.min(5.35 * shapeMult.y, Math.max(0.85, pos.y * shapeMult.y));
+    const normY = Math.min(0.95, Math.max(0, (scaledY / shapeMult.y - fBaseY) / fHeight));
+    // Feathered fronds reach (fBaseRadius * (1 - normY) + 0.16) * shapeMult.xz at their outer tips
+    const frondTipR = (Math.max(0.24, fBaseRadius * (1 - normY)) + 0.14) * shapeMult.xz;
     const radial = Math.hypot(pos.x, pos.z);
     if (radial > 0.05) {
-      // Scale radial position to hug the feathered frond tips without floating outside
-      const targetR = Math.min(radial, frondTipR);
-      const factor = targetR / radial;
+      // Hang visibly on the outer feathered frond tips rather than sinking inside dense needles
+      const factor = frondTipR / radial;
       return {
         x: Number((pos.x * factor).toFixed(3)),
-        y: Number(clampedY.toFixed(3)),
+        y: Number(scaledY.toFixed(3)),
         z: Number((pos.z * factor).toFixed(3)),
       };
     }
-    return { x: pos.x, y: Number(clampedY.toFixed(3)), z: pos.z };
+    return { x: pos.x, y: Number(scaledY.toFixed(3)), z: pos.z };
+  }
+
+  if (treeBaseStyle === 'royal_noble') {
+    const nBaseY = 0.82;
+    const nHeight = 4.65;
+    const nBaseRadius = 2.02;
+    const scaledY = Math.min(5.35 * shapeMult.y, Math.max(0.88, pos.y * shapeMult.y));
+    const normY = Math.min(0.95, Math.max(0, (scaledY / shapeMult.y - nBaseY) / nHeight));
+    const nobleTipR = (Math.max(0.3, nBaseRadius * Math.pow(1 - normY, 0.92)) + 0.18) * shapeMult.xz;
+    const radial = Math.hypot(pos.x, pos.z);
+    if (radial > 0.05) {
+      const factor = nobleTipR / radial;
+      return {
+        x: Number((pos.x * factor).toFixed(3)),
+        y: Number(scaledY.toFixed(3)),
+        z: Number((pos.z * factor).toFixed(3)),
+      };
+    }
+    return { x: pos.x, y: Number(scaledY.toFixed(3)), z: pos.z };
   }
 
   return {

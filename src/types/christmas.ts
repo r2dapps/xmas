@@ -1,6 +1,6 @@
 export type AppMode = 'solo' | 'together';
 
-export type TreeBaseStyle = 'classic' | 'feathered';
+export type TreeBaseStyle = 'classic' | 'feathered' | 'royal_noble';
 
 export type TreeVariant =
   | 'nordic_spruce'
@@ -8,6 +8,7 @@ export type TreeVariant =
   | 'frosted_cedar'
   | 'white_snow'
   | 'golden_tips'
+  | 'crimson_berry'
   | 'feathered_pine';
 
 export type SkyTheme =
@@ -16,7 +17,8 @@ export type SkyTheme =
   | 'golden_sunset'
   | 'aurora_borealis'
   | 'dawn_rose'
-  | 'starlit_velvet';
+  | 'starlit_velvet'
+  | 'bethlehem_night';
 
 export type LightingPreset = 'candlelight_evening' | 'midnight_starlight' | 'christmas_eve_glow';
 
@@ -43,6 +45,7 @@ export type OrnamentType =
 
 export type OrnamentColorVariant = 'gold' | 'crimson' | 'silver' | 'ivory' | 'forest';
 export type GiftSize = 'small' | 'medium' | 'large';
+export type PlacementSurface = 'branch' | 'ground';
 
 export interface ChurchShareConfig {
   churchName: string;
@@ -77,6 +80,7 @@ export interface Decoration {
   scale: number;
   colorVariant?: OrnamentColorVariant;
   giftSize?: GiftSize;
+  placementSurface?: PlacementSurface;
   message: string;
   notes?: OrnamentNote[];
   memoryDate: string; // ISO date YYYY-MM-DD
@@ -182,16 +186,24 @@ export type LightColorTheme =
   | 'noel_classic'
   | 'frosted_ice'
   | 'aurora_emerald'
-  | 'candy_cane';
+  | 'candy_cane'
+  | 'bethlehem_starlight'
+  | 'royal_crimson_gold';
 
 export type LightAnimationMode =
   | 'twinkle'
   | 'rgb_chase'
   | 'wave'
   | 'breathing'
-  | 'sparkle';
+  | 'sparkle'
+  | 'candle_flicker'
+  | 'aurora_sweep';
 
-export type LightPatternDesign = 'spiral' | 'vertical_cascade' | 'ring_tiers';
+export type LightPatternDesign =
+  | 'spiral'
+  | 'vertical_cascade'
+  | 'ring_tiers'
+  | 'cathedral_drape';
 
 export type GroundTheme =
   | 'christmas_plaza'
@@ -199,7 +211,8 @@ export type GroundTheme =
   | 'starlight_ice'
   | 'candlelit_village'
   | 'frozen_lake'
-  | 'pine_hills';
+  | 'pine_hills'
+  | 'nativity_courtyard';
 
 export interface AppSettings {
   id: 'user_settings';

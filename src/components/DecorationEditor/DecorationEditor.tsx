@@ -13,7 +13,7 @@ import {
 import { Decoration, GiftSize, OrnamentColorVariant, OrnamentNote } from '../../types/christmas';
 import {
   GIFT_SIZE_SCALES,
-  isGroundPlacementType,
+  isDecorationOnGround,
   ORNAMENT_CATALOG,
 } from '../../services/decorationService';
 import { formatMemoryDate } from '../../utils/dateFormatting';
@@ -86,7 +86,7 @@ export const DecorationEditor: React.FC<DecorationEditorProps> = ({
   const catalogItem = ORNAMENT_CATALOG.find((c) => c.type === decoration.type);
   const radialAngle = Math.atan2(decoration.position.z, decoration.position.x);
   const radialDist = Math.hypot(decoration.position.x, decoration.position.z);
-  const isGround = isGroundPlacementType(decoration.type);
+  const isGround = isDecorationOnGround(decoration);
 
   const handleOrbitMove = (nextAngle: number, nextY: number, nextDist: number) => {
     onUpdate(decoration.id, {

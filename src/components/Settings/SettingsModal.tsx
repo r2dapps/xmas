@@ -77,12 +77,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     audioService.getActiveBundledTrackId(),
   );
 
+  const [activeCarolTitle, setActiveCarolTitle] = useState<string>(() =>
+    audioService.getCurrentSelection().title,
+  );
+
   useEffect(() => {
     if (!isOpen) return;
+    setCustomTracks(audioService.getCustomTracks());
+    setActiveTrackId(audioService.getActiveCustomTrackId());
+    setBundledActive(audioService.isBundledMode());
+    setActiveBundledId(audioService.getActiveBundledTrackId());
+    setActiveCarolTitle(audioService.getCurrentSelection().title);
+
     void audioService.loadBundledJesusSongs().then((list) => {
       setBundledTracks(list);
       setBundledActive(audioService.isBundledMode());
       setActiveBundledId(audioService.getActiveBundledTrackId());
+    });
+
+    return audioService.subscribePlayback(() => {
+      setCustomTracks(audioService.getCustomTracks());
+      setActiveTrackId(audioService.getActiveCustomTrackId());
+      setBundledActive(audioService.isBundledMode());
+      setActiveBundledId(audioService.getActiveBundledTrackId());
+      setActiveCarolTitle(audioService.getCurrentSelection().title);
     });
   }, [isOpen]);
 
@@ -224,22 +242,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             ))}
           </div>
 
-          {/* Tree Design Visual Previews (2 Base Shapes × 5 Styles) */}
+          {/* Tree Design Visual Previews (3 Base Shapes × 6 Styles in balanced 3x2 grid) */}
           <div className="rounded-xl bg-[#0B1F15]/60 border border-[#D4B475]/20 p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="block text-[11px] font-medium text-[#E5CA94]">Christmas Tree Design</span>
-              <div className="flex rounded-lg border border-[#D4B475]/30 p-0.5 bg-[#0B1F15]">
+              <div className="grid grid-cols-3 rounded-lg border border-[#D4B475]/30 p-0.5 bg-[#0B1F15]">
                 {(
                   [
-                    ['classic', 'Classic Pine'],
+                    ['classic', 'Classic'],
                     ['feathered', 'Feathered'],
+                    ['royal_noble', 'Grand Noble'],
                   ] as [TreeBaseStyle, string][]
                 ).map(([bId, bLabel]) => (
                   <button
                     key={bId}
                     type="button"
-                    onClick={() => onUpdateSettings({ treeBaseStyle: bId })}
-                    className={`px-2 py-0.5 text-[10px] font-medium rounded-md transition-colors ${
+                    onClick={() => {
+                      onUpdateSettings({ treeBaseStyle: bId });
+                      if (bId !== 'feathered' && tree.variant === 'feathered_pine') {
+                        onUpdateTreeVariant('nordic_spruce');
+                      }
+                    }}
+                    className={`px-2 py-0.5 text-[10px] font-medium rounded-md transition-colors whitespace-nowrap ${
                       (settings.treeBaseStyle ?? 'classic') === bId
                         ? 'bg-[#D4B475] text-[#0B1F15]'
                         : 'text-[#CFC4B0]'
@@ -250,7 +274,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 ))}
               </div>
             </div>
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
               {(
                 [
                   { id: 'nordic_spruce', label: 'Nordic', base: '#123823', tip: '#24583a' },
@@ -258,6 +282,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   { id: 'frosted_cedar', label: 'Frosted', base: '#143c2c', tip: '#d8e6ec' },
                   { id: 'white_snow', label: 'Ivory Snow', base: '#cbd5dc', tip: '#f4f7f9' },
                   { id: 'golden_tips', label: 'Golden Tips', base: '#103a24', tip: '#d4b475' },
+                  { id: 'crimson_berry', label: 'Holly & Gold', base: '#103622', tip: '#a81d28' },
                 ] as const
               ).map((item) => {
                 const active = tree.variant === item.id;
@@ -285,10 +310,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
-          {/* Sky Mood Visual Previews (5 Skies) */}
+          {/* Sky Mood Visual Previews (6 in 3x2 + featured full-width Bethlehem Starlight banner) */}
           <div className="rounded-xl bg-[#0B1F15]/60 border border-[#D4B475]/20 p-3 space-y-2">
             <span className="block text-[11px] font-medium text-[#E5CA94]">Night Sky Theme</span>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
               {(
                 [
                   { id: 'evening_pine', label: 'Evening', top: '#05140c', bot: '#3b2818' },
@@ -320,10 +345,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 );
               })}
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ skyTheme: 'bethlehem_night' })}
+                className={`col-span-2 sm:col-span-3 rounded-xl px-3 py-2 border transition-colors flex items-center justify-between gap-3 ${
+                  (settings.skyTheme ?? 'evening_pine') === 'bethlehem_night'
+                    ? 'bg-[#173828] border-[#E5CA94] text-[#E5CA94]'
+                    : 'bg-[#0B1F15]/75 border-[#D4B475]/20 text-[#CFC4B0] hover:border-[#D4B475]/50'
+                }`}
+              >
+                <span className="text-[11px] font-medium">Bethlehem Starlight</span>
+                <span
+                  className="w-24 h-4 rounded-md border border-white/20 shrink-0"
+                  style={{ background: 'linear-gradient(90deg, #020918, #0b2138, #624420)' }}
+                  aria-hidden="true"
+                />
+              </button>
             </div>
           </div>
 
-          {/* Ground Theme Visual Previews */}
+          {/* Ground Theme Visual Previews (6 in 2x3 + featured full-width Bethlehem Courtyard) */}
           <div className="rounded-xl bg-[#0B1F15]/60 border border-[#D4B475]/20 p-3 space-y-2">
             <span className="block text-[11px] font-medium text-[#E5CA94]">Christmas Ground Theme</span>
             <div className="grid grid-cols-2 gap-1.5">
@@ -358,6 +399,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 );
               })}
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ groundTheme: 'nativity_courtyard' })}
+                className={`col-span-2 rounded-xl p-2 border text-left transition-colors flex items-center gap-2.5 ${
+                  (settings.groundTheme ?? 'christmas_plaza') === 'nativity_courtyard'
+                    ? 'bg-[#173828] border-[#E5CA94] text-[#E5CA94]'
+                    : 'bg-[#0B1F15]/75 border-[#D4B475]/20 text-[#CFC4B0] hover:border-[#D4B475]/50'
+                }`}
+              >
+                <span
+                  className="w-6 h-6 rounded-md border border-white/25 shrink-0"
+                  style={{ background: 'linear-gradient(135deg, #d5c9b6 55%, #5d4736 55%)' }}
+                  aria-hidden="true"
+                />
+                <span className="text-[11px] font-medium leading-tight">Bethlehem Courtyard</span>
+              </button>
             </div>
           </div>
 
@@ -381,7 +438,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <div>
               <label htmlFor="set-light-colors" className="block text-[11px] text-[#CFC4B0] mb-1">
-                Tree Light Colors (6 Themes)
+                Tree Light Colors (8 Themes)
               </label>
               <select
                 id="set-light-colors"
@@ -397,6 +454,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <option value="frosted_ice">Frosted Winter Ice</option>
                 <option value="aurora_emerald">Aurora Emerald &amp; Gold</option>
                 <option value="candy_cane">Candy Cane Red &amp; Pearl</option>
+                <option value="bethlehem_starlight">Bethlehem Starlight</option>
+                <option value="royal_crimson_gold">Royal Crimson &amp; Gold</option>
               </select>
             </div>
 
@@ -417,6 +476,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <option value="wave">Vertical Wave</option>
                 <option value="breathing">Gentle Breathing</option>
                 <option value="sparkle">Starlight Sparkle</option>
+                <option value="candle_flicker">Candlelight Flicker</option>
+                <option value="aurora_sweep">Aurora Ribbon Sweep</option>
               </select>
             </div>
 
@@ -435,6 +496,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <option value="spiral">Classic Spiral Garland</option>
                 <option value="vertical_cascade">Vertical Cascade Strands</option>
                 <option value="ring_tiers">Concentric Ring Tiers</option>
+                <option value="cathedral_drape">Cathedral Swag Drapes</option>
               </select>
             </div>
 
@@ -499,7 +561,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <div>
               <label htmlFor="set-carol" className="block text-[11px] text-[#CFC4B0] mb-1">
-                Carol Melody ({audioService.getCurrentSelection().title})
+                Carol Melody ({activeCarolTitle})
               </label>
               <select
                 id="set-carol"

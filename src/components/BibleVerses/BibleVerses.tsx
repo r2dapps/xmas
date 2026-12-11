@@ -8,7 +8,6 @@ interface BibleVersesProps {
   isOpen: boolean;
   language: VerseLanguage;
   christmasEveLit: boolean;
-  initialTab?: 'verse' | 'map';
   onChangeLanguage: (lang: VerseLanguage) => void;
   onActivateChristmasEveVigil: () => void;
   onClose: () => void;

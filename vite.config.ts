@@ -7,11 +7,36 @@ import { defineConfig } from 'vite';
 
 const rootDir = import.meta.dirname;
 
+const CURATED_SONG_TITLES: Record<string, string> = {
+  'andaal-taar-cover': 'Andaal Taar (Christmas Cover) — A.B. Masilamani',
+  'bangaram-adugaledu': 'Bangaram Adugaledu — Raj Prakash Paul & Jessy Paul',
+  'giftson-durai-aashalanni': 'Aashalanni — Giftson Durai',
+  'hosanna-ministries-30thalbum-manoharuda': 'Manoharuda Aanandam Neelone — Hosanna Ministries',
+  'knulee-cuusee-kanule-chuse': 'Kanule Chuse — Akshaya Praveen',
+  'lokaalanele-naadhudu': 'Lokaalanele Naadhudu — Joshua Shaik',
+  'naa-niitisuuryuddaa': 'Naa Neethi Suryuda — Hosanna Ministries',
+  'nanna-naannaa': 'Nanna (Telugu) — Ps. Enosh Kumar',
+  'redu-nedu-janiyinchinadu': 'Nedu Janiyinchinadu — Prabhu Pammi',
+  'sada-kaalamu-neetho-nenu': 'Sada Kaalamu Neetho Nenu — Yessiah',
+  'sandhadi2-joyful-noise': 'Sandhadi (Joyful Noise Christmas Folk)',
+  'sharon-sisters-velasenule': 'Velasenule — Sharon Sisters',
+  'vccindi-krisms-vccindi': 'Vachindhi Christmas Vachindhi — Joshua Gariki',
+  'veyi-kallatho': 'Veyi Kallatho — Raj Prakash Paul & Jessy Paul',
+  'yesu-rakthame': 'Yesu Rakthame — Raj Prakash Paul & Jessy Paul',
+};
+
 function formatSongTitle(filename: string): string {
+  const lower = filename.toLowerCase();
+  for (const [prefix, title] of Object.entries(CURATED_SONG_TITLES)) {
+    if (lower.startsWith(prefix)) return title;
+  }
   const cleaned = filename
     .replace(/\.(mp3|wav|ogg|m4a|aac)$/i, '')
+    .replace(/-[a-z0-9]{8,12}-\d+-ytshorts\.savetube\.me$/i, '')
     .replace(/-\d+-ytshorts\.savetube\.me$/i, '')
+    .replace(/\b(official-music-video|4k|latest-new)\b/gi, '')
     .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
   return cleaned.replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
@@ -103,8 +128,9 @@ export default defineConfig(() => {
           skipWaiting: true,
           clientsClaim: true,
           cleanupOutdatedCaches: true,
-          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/assets/aistudio/**', '**/og-banner.png'],
           navigateFallback: null,
           runtimeCaching: [
             {

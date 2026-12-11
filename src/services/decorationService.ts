@@ -4,6 +4,7 @@ import {
   GiftSize,
   OrnamentColorVariant,
   OrnamentType,
+  PlacementSurface,
   Vector3Tuple,
 } from '../types/christmas';
 import { getBranchTipSlot } from '../utils/treeGeometryMath';
@@ -117,7 +118,7 @@ export const ORNAMENT_CATALOG: OrnamentCatalogItem[] = [
   {
     type: 'gift_box',
     label: 'Wrapped Gift',
-    description: 'Parcel under the tree',
+    description: 'Branch ornament or under-tree parcel',
     defaultScale: 1,
     supportsColorVariant: true,
   },
@@ -132,6 +133,32 @@ export const ORNAMENT_CATALOG: OrnamentCatalogItem[] = [
 
 export function isGroundPlacementType(type: OrnamentType): boolean {
   return type === 'gift_box' || type === 'gift_card';
+}
+
+export function resolvePlacementSurface(
+  type: OrnamentType,
+  requested?: PlacementSurface,
+  giftSize?: GiftSize,
+): PlacementSurface {
+  if (type === 'gift_card') return 'ground';
+  if (type === 'gift_box') {
+    if (requested === 'branch' || requested === 'ground') return requested;
+    return giftSize === 'small' ? 'branch' : 'ground';
+  }
+  return 'branch';
+}
+
+export function isDecorationOnGround(
+  dec: Pick<Decoration, 'type' | 'position' | 'placementSurface'>,
+): boolean {
+  if (dec.placementSurface === 'branch') return false;
+  if (dec.placementSurface === 'ground') return true;
+  if (dec.type === 'gift_card') return true;
+  if (dec.type === 'gift_box') {
+    // Preserve legacy saved floor gift boxes while recognizing elevated branch-hung gifts
+    return dec.position.y <= 0.58;
+  }
+  return false;
 }
 
 export function getGroundRestY(type: OrnamentType, scale = 1): number {
@@ -149,11 +176,16 @@ export function computeNaturalPlacement(
   type: OrnamentType,
   existingCount: number,
   scale = 1,
+  placementSurface?: PlacementSurface,
 ): { position: Vector3Tuple; rotation: Vector3Tuple } {
-  if (isGroundPlacementType(type)) {
+  const surface = resolvePlacementSurface(type, placementSurface);
+  if (surface === 'ground') {
     // Fan gifts and gift cards around the front & sides of the embroidered tree skirt
     const angle = existingCount * 2.18 + 0.65;
-    const radius = type === 'gift_card' ? 1.55 + (existingCount % 2) * 0.42 : 1.35 + (existingCount % 3) * 0.42;
+    const radius =
+      type === 'gift_card'
+        ? 1.55 + (existingCount % 2) * 0.42
+        : 1.35 + (existingCount % 3) * 0.42;
     return {
       position: {
         x: Number((Math.cos(angle) * radius).toFixed(3)),
@@ -167,8 +199,16 @@ export function computeNaturalPlacement(
   return getBranchTipSlot(existingCount);
 }
 
-export function clampDecorationPosition(pos: Vector3Tuple, type: OrnamentType): Vector3Tuple {
-  if (isGroundPlacementType(type)) {
+export function clampDecorationPosition(
+  pos: Vector3Tuple,
+  type: OrnamentType,
+  placementSurface?: PlacementSurface,
+): Vector3Tuple {
+  const onGround =
+    placementSurface !== undefined
+      ? placementSurface === 'ground'
+      : isDecorationOnGround({ type, position: pos });
+  if (onGround) {
     const radial = Math.hypot(pos.x, pos.z);
     const clampedRadial = Math.min(3.3, Math.max(0.85, radial || 1.45));
     const angle = Math.atan2(pos.z, pos.x);
@@ -196,6 +236,7 @@ export function createDecorationRecord(params: {
   scale?: number;
   colorVariant?: OrnamentColorVariant;
   giftSize?: GiftSize;
+  placementSurface?: PlacementSurface;
   message: string;
   memoryDate: string;
   authorName: string;
@@ -204,16 +245,26 @@ export function createDecorationRecord(params: {
   now?: number;
 }): Decoration {
   const now = params.now ?? Date.now();
+  const resolvedSurface =
+    params.placementSurface ??
+    (params.type === 'gift_box'
+      ? params.position.y > 0.58
+        ? 'branch'
+        : 'ground'
+      : params.type === 'gift_card'
+        ? 'ground'
+        : 'branch');
   const resolvedScale =
     params.scale ?? (params.giftSize ? GIFT_SIZE_SCALES[params.giftSize] : 1);
   return {
     id: `dec_${crypto.randomUUID()}`,
     type: params.type,
-    position: clampDecorationPosition(params.position, params.type),
+    position: clampDecorationPosition(params.position, params.type, resolvedSurface),
     rotation: params.rotation,
     scale: clampDecorationScale(resolvedScale),
     colorVariant: params.colorVariant ?? (params.type === 'silver_ball' ? 'silver' : 'gold'),
     giftSize: params.giftSize,
+    placementSurface: resolvedSurface,
     message: params.message.trim(),
     memoryDate: params.memoryDate,
     authorName: params.authorName,
@@ -248,6 +299,7 @@ export function generateRandomDemoDecorations(
     'candy_cane',
     'snowflake_crystal',
     'stocking',
+    'gift_box',
   ];
   const variants: OrnamentColorVariant[] = ['gold', 'crimson', 'silver', 'ivory', 'forest'];
   const sizes: GiftSize[] = ['small', 'medium', 'large'];
@@ -262,9 +314,11 @@ export function generateRandomDemoDecorations(
       type: t,
       position: slot.position,
       rotation: slot.rotation,
-      scale: 0.95 + Math.random() * 0.35,
+      scale: t === 'gift_box' ? 0.86 : 0.95 + Math.random() * 0.35,
       colorVariant: pick(variants),
-      message: 'Random holiday preview',
+      giftSize: t === 'gift_box' ? 'small' : undefined,
+      placementSurface: 'branch',
+      message: t === 'gift_box' ? 'Mini branch gift ornament' : 'Random holiday preview',
       memoryDate,
       authorName: actorName,
       authorId: actorId,
@@ -289,6 +343,7 @@ export function generateRandomDemoDecorations(
       scale,
       colorVariant: pick(variants),
       giftSize: sz,
+      placementSurface: 'ground',
       message: 'Festive gift',
       memoryDate,
       authorName: actorName,

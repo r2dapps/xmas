@@ -13,14 +13,18 @@ import {
   LightColorTheme,
   LightingPreset,
   LightPatternDesign,
+  PlacementSurface,
   SkyTheme,
   SnowfallIntensity,
   TreeBaseStyle,
   TreeVariant,
   Vector3Tuple,
 } from '../../types/christmas';
-import { isGroundPlacementType } from '../../services/decorationService';
-import { adaptPositionToTreeEnvelope } from '../../utils/treeGeometryMath';
+import { isDecorationOnGround } from '../../services/decorationService';
+import {
+  adaptPositionToTreeEnvelope,
+  getTreeVariantShapeMultiplier,
+} from '../../utils/treeGeometryMath';
 import { buildOrnamentGroup } from './ornamentBuilder';
 import { createSnowSystem } from './snowSystem';
 import { buildChristmasTree } from './treeBuilder';
@@ -52,6 +56,7 @@ export interface ChristmasSceneProps {
   decorations: Decoration[];
   selectedDecorationId: string | null;
   placementModeActive: boolean;
+  placementSurface?: PlacementSurface;
   cameraPreset: CameraPreset;
   cameraPresetTrigger: number;
   demoAnimationKey: number;
@@ -61,7 +66,10 @@ export interface ChristmasSceneProps {
   onPlaceAtSurfacePoint: (point: Vector3Tuple, rotation: Vector3Tuple) => void;
   onSceneReady: (captureFn: () => string | null) => void;
   onXrControllerReady?: (
-    startXr: (overlayEl: HTMLElement | null) => Promise<{
+    startXr: (
+      overlayEl: HTMLElement | null,
+      onSessionEnd?: () => void,
+    ) => Promise<{
       ok: boolean;
       end?: () => Promise<void>;
       error?: string;
@@ -187,6 +195,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   decorations,
   selectedDecorationId,
   placementModeActive,
+  placementSurface,
   cameraPreset,
   cameraPresetTrigger,
   demoAnimationKey,
@@ -213,6 +222,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     bloomStrength,
     arModeActive,
     placementModeActive,
+    placementSurface,
     demoAnimationKey,
     selectedDecorationId,
     onSelectDecoration,
@@ -234,6 +244,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     bloomStrength,
     arModeActive,
     placementModeActive,
+    placementSurface,
     demoAnimationKey,
     selectedDecorationId,
     onSelectDecoration,
@@ -294,9 +305,9 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     pmremGenerator.dispose();
 
     const getDefaultCameraDistance = (w: number, h: number) => {
-      const baseZ = 7.8;
+      const baseZ = 9.45;
       if (w < h) {
-        const portraitFactor = Math.min(1.62, Math.max(1.0, (h / w) * 0.74));
+        const portraitFactor = Math.min(1.48, Math.max(1.0, (h / w) * 0.68));
         return baseZ * portraitFactor;
       }
       return baseZ;
@@ -304,14 +315,14 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
 
     const initialDist = getDefaultCameraDistance(width, height);
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 90);
-    camera.position.set(1.35, 2.95, initialDist);
+    camera.position.set(1.25, 3.05, initialDist);
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 3.12, 0);
+    controls.target.set(0, 2.9, 0);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.06;
     controls.minDistance = 2.4;
-    controls.maxDistance = Math.max(15.5, initialDist + 4.5);
+    controls.maxDistance = Math.max(16.5, initialDist + 4.5);
     controls.minPolarAngle = 0.22;
     controls.maxPolarAngle = Math.PI / 2 - 0.04;
     controls.enablePan = true;
@@ -489,7 +500,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
           new THREE.Vector3(-4.2, 2.8, -3.8), // Orbit left descending
           new THREE.Vector3(-4.6, 2.0, 2.8), // Sweep past snowman & front boughs
           new THREE.Vector3(-1.2, 2.3, 6.2), // Swing toward front plaza
-          new THREE.Vector3(1.35, 2.95, heroZ), // Pull back to hero reveal
+          new THREE.Vector3(1.25, 3.05, heroZ), // Pull back to hero reveal
         ],
         false,
         'catmullrom',
@@ -504,7 +515,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
           new THREE.Vector3(0, 2.5, 0),
           new THREE.Vector3(0, 2.0, 0),
           new THREE.Vector3(0, 2.4, 0),
-          new THREE.Vector3(0, 2.65, 0),
+          new THREE.Vector3(0, 2.9, 0),
         ],
         false,
         'catmullrom',
@@ -524,7 +535,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
       ornamentById.clear();
 
       decs.forEach((dec, idx) => {
-        const isGround = isGroundPlacementType(dec.type);
+        const isGround = isDecorationOnGround(dec);
         const adaptedPos = adaptPositionToTreeEnvelope(
           dec.position,
           isGround,
@@ -668,8 +679,8 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
         _camTargetPos.set(1.9, 1.35, 4.1);
         _camTargetLook.set(0, 0.45, 0);
       } else {
-        _camTargetPos.set(1.35, 2.95, getDefaultCameraDistance(w, h));
-        _camTargetLook.set(0, 2.65, 0);
+        _camTargetPos.set(1.25, 3.05, getDefaultCameraDistance(w, h));
+        _camTargetLook.set(0, 2.9, 0);
       }
       jibStartMs = null;
       cameraAnimating = true;
@@ -701,7 +712,14 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
       raycaster.setFromCamera(_pointerNdc, camera);
 
       if (propsRef.current.placementModeActive) {
-        const treeHits = raycaster.intersectObjects([tree.boughRaycastProxy, floorMesh], false);
+        const targetSurface = propsRef.current.placementSurface;
+        const rayTargets =
+          targetSurface === 'ground'
+            ? [floorMesh]
+            : targetSurface === 'branch'
+              ? [tree.boughRaycastProxy]
+              : [tree.boughRaycastProxy, floorMesh];
+        const treeHits = raycaster.intersectObjects(rayTargets, false);
         if (treeHits.length > 0) {
           const hit = treeHits[0];
           const p = hit.point;
@@ -721,14 +739,15 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
             );
             return;
           }
-          // Attach slightly proud of outer pine tip and hang downward naturally
+          // Convert hit point into canonical tree coordinates so switching variants stays flush
+          const shapeMult = getTreeVariantShapeMultiplier(propsRef.current.treeVariant);
           const radial = Math.hypot(p.x, p.z) || 1;
           const outScale = (radial + 0.06) / radial;
           propsRef.current.onPlaceAtSurfacePoint(
             {
-              x: Number((p.x * outScale).toFixed(3)),
-              y: Number(Math.max(0.75, Math.min(5.4, p.y - 0.08)).toFixed(3)),
-              z: Number((p.z * outScale).toFixed(3)),
+              x: Number(((p.x * outScale) / shapeMult.xz).toFixed(3)),
+              y: Number(Math.max(0.75, Math.min(5.4, (p.y - 0.08) / shapeMult.y)).toFixed(3)),
+              z: Number(((p.z * outScale) / shapeMult.xz).toFixed(3)),
             },
             {
               x: 0,
@@ -786,23 +805,56 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
       return dataUrl;
     });
 
-    // Resize handling
-    const onResize = () => {
-      if (!container) return;
-      const w = container.clientWidth || window.innerWidth;
-      const h = container.clientHeight || window.innerHeight;
-      camera.aspect = w / h;
-      const targetDist = getDefaultCameraDistance(w, h);
-      controls.maxDistance = Math.max(14.5, targetDist + 4);
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-      composer?.setSize(w, h);
+    // Resize handling (observes container + redraws immediately on real size change so canvas never blanks)
+    let lastOrientationPortrait = width < height;
+    let lastResizeW = width;
+    let lastResizeH = height;
+    const renderCurrentFrame = () => {
+      if (composer && !propsRef.current.arModeActive) {
+        composer.render();
+      } else {
+        renderer.render(scene, camera);
+      }
     };
-    window.addEventListener('resize', onResize);
 
-    // Animation loop (paced via afterDraw on software WebGL)
     let frameId = 0;
     let disposed = false;
+
+    const onResize = () => {
+      if (!container || disposed) return;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      if (w < 2 || h < 2) return;
+      if (w === lastResizeW && h === lastResizeH) return;
+      lastResizeW = w;
+      lastResizeH = h;
+      camera.aspect = w / h;
+      const targetDist = getDefaultCameraDistance(w, h);
+      controls.maxDistance = Math.max(16.5, targetDist + 4.5);
+      const isPortrait = w < h;
+      if (isPortrait !== lastOrientationPortrait && !trainFollowActive) {
+        lastOrientationPortrait = isPortrait;
+        const dir = camera.position.clone().sub(controls.target);
+        if (dir.lengthSq() > 0.01) {
+          dir.normalize().multiplyScalar(targetDist);
+          camera.position.copy(controls.target).add(dir);
+        }
+      }
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = '100%';
+      composer?.setSize(w, h);
+      bloomPass?.setSize(w, h);
+      controls.update();
+      renderCurrentFrame();
+    };
+    window.addEventListener('resize', onResize);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => onResize()) : null;
+    resizeObserver?.observe(container);
+
+    // Animation loop (paced via afterDraw on software WebGL so frames never stack on CPU WebGL)
     const startMs = performance.now();
     let prevMs = startMs;
     const _projVec = new THREE.Vector3();
@@ -818,20 +870,21 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
         return;
       }
       gl.flush();
+      const startedWait = performance.now();
       const poll = () => {
         if (disposed) {
           gl.deleteSync(sync);
           return;
         }
         const state = gl.getSyncParameter(sync, gl.SYNC_STATUS);
-        if (state === gl.UNSIGNALED) {
-          frameId = window.setTimeout(poll, 5);
+        if (state === gl.UNSIGNALED && performance.now() - startedWait < 2500) {
+          frameId = window.setTimeout(poll, 8);
         } else {
           gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 80);
+          frameId = window.setTimeout(cb, 60);
         }
       };
-      frameId = window.setTimeout(poll, 5);
+      frameId = window.setTimeout(poll, 8);
     }
 
     let xrActive = false;
@@ -960,10 +1013,12 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
       }
 
       controls.update();
-      // Keep panned camera target safely anchored around the evergreen sanctuary
-      controls.target.x = THREE.MathUtils.clamp(controls.target.x, -3.2, 3.2);
-      controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.35, 6.45);
-      controls.target.z = THREE.MathUtils.clamp(controls.target.z, -3.2, 3.2);
+      // Keep panned camera target safely anchored around the evergreen sanctuary (unless tracking Express Train)
+      if (!trainFollowActive) {
+        controls.target.x = THREE.MathUtils.clamp(controls.target.x, -3.2, 3.2);
+        controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.35, 6.45);
+        controls.target.z = THREE.MathUtils.clamp(controls.target.z, -3.2, 3.2);
+      }
 
       updateDynamicScene(dt, elapsed, nowMs);
 
@@ -1013,7 +1068,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
       }
     };
 
-    onXrControllerReady?.(async (overlayEl) => {
+    onXrControllerReady?.(async (overlayEl, onSessionEnd) => {
       const xrNav = navigator as Navigator & {
         xr?: {
           isSessionSupported?: (mode: string) => Promise<boolean>;
@@ -1051,6 +1106,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
           arAnchorGroup.scale.setScalar(1);
           controls.enabled = true;
           applyArMode(propsRef.current.arModeActive);
+          onSessionEnd?.();
           prevMs = performance.now();
           tick();
         });
@@ -1087,11 +1143,13 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
       renderer.setAnimationLoop(null);
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      resizeObserver?.disconnect();
       window.removeEventListener('resize', onResize);
       controls.removeEventListener('start', onControlStart);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
+      perimeterTrees.dispose();
       ornamentDisposers.forEach((fn) => fn());
       tree.dispose();
       skyAtmosphere.dispose();

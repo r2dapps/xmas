@@ -7,6 +7,7 @@ import {
   GiftSize,
   OrnamentColorVariant,
   OrnamentType,
+  PlacementSurface,
   Vector3Tuple,
 } from '../types/christmas';
 import {
@@ -90,6 +91,7 @@ export function useDecorations(params: {
       memoryDate: string;
       colorVariant?: OrnamentColorVariant;
       giftSize?: GiftSize;
+      placementSurface?: PlacementSurface;
       scale?: number;
       isPrivateWish?: boolean;
       position?: Vector3Tuple;
@@ -107,7 +109,12 @@ export function useDecorations(params: {
       const placement =
         input.position && input.rotation
           ? { position: input.position, rotation: input.rotation }
-          : computeNaturalPlacement(input.type, decorations.length, resolvedScale);
+          : computeNaturalPlacement(
+              input.type,
+              decorations.length,
+              resolvedScale,
+              input.placementSurface,
+            );
 
       const created = createDecorationRecord({
         type: input.type,
@@ -116,6 +123,7 @@ export function useDecorations(params: {
         scale: resolvedScale,
         colorVariant: input.colorVariant,
         giftSize: input.giftSize,
+        placementSurface: input.placementSurface,
         message: input.message,
         memoryDate: input.memoryDate,
         authorName: actorName,
@@ -159,7 +167,7 @@ export function useDecorations(params: {
         ...existing,
         ...patch,
         position: patch.position
-          ? clampDecorationPosition(patch.position, existing.type)
+          ? clampDecorationPosition(patch.position, existing.type, existing.placementSurface)
           : existing.position,
         scale: patch.scale !== undefined ? clampDecorationScale(patch.scale) : existing.scale,
         updatedAt: Date.now(),

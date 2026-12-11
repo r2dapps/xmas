@@ -10,26 +10,43 @@ export interface ActiveVideoRecorder {
   stop: () => Promise<void>;
 }
 
+export function getPreferredVideoFormat(): { mime: string | null; ext: 'mp4' | 'webm' } {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return { mime: null, ext: 'mp4' };
+  }
+  const candidates: Array<{ mime: string; ext: 'mp4' | 'webm' }> = [
+    { mime: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
+    { mime: 'video/mp4', ext: 'mp4' },
+    { mime: 'video/webm;codecs=vp9', ext: 'webm' },
+    { mime: 'video/webm;codecs=vp8', ext: 'webm' },
+    { mime: 'video/webm', ext: 'webm' },
+  ];
+  const matched = candidates.find((c) => {
+    try {
+      return MediaRecorder.isTypeSupported(c.mime);
+    } catch {
+      return false;
+    }
+  });
+  return matched ?? { mime: null, ext: 'mp4' };
+}
+
 export function startCanvasVideoRecording(): ActiveVideoRecorder {
   const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="christmas-webgl-canvas"]');
   if (!canvas || typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
     throw new Error('Video recording is not supported on this browser.');
   }
 
-  const candidates: Array<{ mime: string; ext: 'mp4' | 'webm' }> = [
-    { mime: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
-    { mime: 'video/mp4', ext: 'mp4' },
-    { mime: 'video/webm;codecs=vp9', ext: 'webm' },
-    { mime: 'video/webm', ext: 'webm' },
-  ];
-  const chosen =
-    candidates.find((c) => MediaRecorder.isTypeSupported(c.mime)) ?? {
-      mime: 'video/webm',
-      ext: 'webm' as const,
-    };
-
+  const chosen = getPreferredVideoFormat();
   const stream = canvas.captureStream(60);
-  const recorder = new MediaRecorder(stream, { mimeType: chosen.mime, videoBitsPerSecond: 14_000_000 });
+  const options: MediaRecorderOptions = { videoBitsPerSecond: 12_000_000 };
+  if (chosen.mime) {
+    options.mimeType = chosen.mime;
+  }
+  const recorder = new MediaRecorder(stream, options);
+  const actualMime = recorder.mimeType || chosen.mime || 'video/mp4';
+  const actualExt: 'mp4' | 'webm' = actualMime.includes('webm') ? 'webm' : 'mp4';
+
   const chunks: BlobPart[] = [];
   recorder.ondataavailable = (e) => {
     if (e.data && e.data.size > 0) chunks.push(e.data);
@@ -37,20 +54,23 @@ export function startCanvasVideoRecording(): ActiveVideoRecorder {
   recorder.start(250);
 
   return {
-    mime: chosen.mime,
-    extension: chosen.ext,
+    mime: actualMime,
+    extension: actualExt,
     stop: () =>
       new Promise<void>((resolve) => {
         recorder.onstop = () => {
           stream.getTracks().forEach((t) => t.stop());
-          const blob = new Blob(chunks, { type: chosen.mime });
+          const finalMime = recorder.mimeType || actualMime;
+          const finalExt: 'mp4' | 'webm' = finalMime.includes('webm') ? 'webm' : 'mp4';
+          const blob = new Blob(chunks, { type: finalMime });
           const stamp = new Date().toISOString().slice(0, 10);
-          triggerFileDownload(`noel-together-${stamp}.${chosen.ext}`, blob, chosen.mime);
+          triggerFileDownload(`noel-together-${stamp}.${finalExt}`, blob, finalMime);
           resolve();
         };
         if (recorder.state !== 'inactive') {
           recorder.stop();
         } else {
+          stream.getTracks().forEach((t) => t.stop());
           resolve();
         }
       }),
@@ -143,14 +163,76 @@ export async function captureSceneJpg(params: {
 
   const aspect = params.aspect ?? 'auto';
   const borderTheme = params.borderTheme ?? 'gold_crimson';
+  const includeFrame = Boolean(params.includeKeepsakeFrame);
 
-  if (!params.includeKeepsakeFrame && !params.dayBadgeLabel && aspect === 'auto') {
+  if (!includeFrame && !params.dayBadgeLabel && aspect === 'auto') {
     return rawDataUrl;
   }
 
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
+      if (!includeFrame) {
+        const cropBox =
+          aspect === 'story_9_16'
+            ? { w: 1080, h: 1920 }
+            : aspect === 'square_1_1'
+              ? { w: 1440, h: 1440 }
+              : aspect === 'portrait_4_5'
+                ? { w: 1200, h: 1500 }
+                : { w: img.width, h: img.height };
+
+        const out = document.createElement('canvas');
+        out.width = cropBox.w;
+        out.height = cropBox.h;
+        const ctx = out.getContext('2d');
+        if (!ctx) {
+          resolve(rawDataUrl);
+          return;
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        const srcRatio = img.width / img.height;
+        const dstRatio = cropBox.w / cropBox.h;
+        let sx = 0;
+        let sy = 0;
+        let sw = img.width;
+        let sh = img.height;
+        if (srcRatio > dstRatio) {
+          sw = Math.round(img.height * dstRatio);
+          sx = Math.round((img.width - sw) / 2);
+        } else if (srcRatio < dstRatio) {
+          sh = Math.round(img.width / dstRatio);
+          sy = Math.round((img.height - sh) / 2);
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, cropBox.w, cropBox.h);
+
+        if (params.dayBadgeLabel) {
+          const badgePadX = 14;
+          ctx.font = `600 16px "Plus Jakarta Sans", sans-serif`;
+          const textW = ctx.measureText(params.dayBadgeLabel).width;
+          const bx = 20;
+          const by = 20;
+          const bw = textW + badgePadX * 2;
+          const bh = 34;
+          ctx.fillStyle = 'rgba(11, 31, 21, 0.84)';
+          ctx.strokeStyle = 'rgba(212, 180, 117, 0.72)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, bw, bh, 999);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#E5CA94';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(params.dayBadgeLabel, bx + badgePadX, by + bh / 2);
+        }
+
+        resolve(out.toDataURL('image/jpeg', 0.97));
+        return;
+      }
+
       const dedicationText = (params.dedication ?? '').trim() || 'Peace, joy, and light under the evergreen.';
       const targetBox =
         aspect === 'story_9_16'

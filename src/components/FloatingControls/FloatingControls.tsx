@@ -13,6 +13,7 @@ import {
   MicOff,
   Palette,
   Plus,
+  Redo2,
   RotateCcw,
   Settings,
   Share2,
@@ -143,6 +144,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
   whisperVerse,
   onToggleMute,
   onUndo,
+  onRedo,
   onLockApp,
   demoActive,
   onStartDemo,
@@ -151,6 +153,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
   onExitDemo,
   soundMuted,
   canUndo,
+  canRedo,
   placementModeActive,
   onCancelPlacement,
   connectionState,
@@ -175,6 +178,18 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
   useEffect(() => {
     return audioService.subscribePlayback(setPlayback);
   }, []);
+
+  useEffect(() => {
+    if (openMenu === 'none' && !playerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenMenu('none');
+        setPlayerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [openMenu, playerOpen]);
 
   const toggleMenu = (target: Exclude<DockSubmenu, 'none'>) => {
     setPlayerOpen(false);
@@ -241,24 +256,24 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
         </div>
       </header>
 
-      {/* Scripture Whisper Pill */}
-      {whisperVerse && !demoActive && !placementModeActive && (
+      {/* Scripture Whisper Pill — placed clear of centered Star Topper on both mobile & desktop */}
+      {whisperVerse && !demoActive && !placementModeActive && openMenu === 'none' && !playerOpen && (
         <div
           role="status"
-          className="fixed top-4 sm:top-16 left-1/2 -translate-x-1/2 z-10 max-w-md w-[90vw] pointer-events-none transition-opacity duration-1000"
+          className="fixed bottom-[72px] left-1/2 -translate-x-1/2 sm:bottom-auto sm:top-16 sm:left-4 sm:translate-x-0 z-10 max-w-xs w-[86vw] sm:w-auto pointer-events-none transition-opacity duration-1000"
         >
-          <div className="rounded-xl bg-[#0B1F15]/82 border border-[#D4B475]/35 px-4 py-2 text-center shadow-lg">
-            <p className="font-display italic text-sm text-[#F7F1E5] leading-snug">
+          <div className="rounded-xl bg-[#0B1F15]/84 border border-[#D4B475]/35 px-3.5 py-2 text-center sm:text-left shadow-lg">
+            <p className="font-display italic text-xs sm:text-sm text-[#F7F1E5] leading-snug">
               “{whisperVerse.text}”
             </p>
-            <p className="text-[11px] text-[#E5CA94] mt-0.5">— {whisperVerse.reference}</p>
+            <p className="text-[10px] sm:text-[11px] text-[#E5CA94] mt-0.5">— {whisperVerse.reference}</p>
           </div>
         </div>
       )}
 
       {/* Demo Banner */}
       {demoActive && (
-        <div className="fixed top-3 sm:top-16 left-1/2 -translate-x-1/2 z-20 bg-[#0B1F15]/92 border border-[#D4B475]/50 rounded-full px-3.5 py-1.5 flex items-center gap-2.5 shadow-xl max-w-[94vw] overflow-x-auto no-scrollbar">
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-20 bg-[#0B1F15]/92 border border-[#D4B475]/50 rounded-full px-3.5 py-1.5 flex items-center gap-2.5 shadow-xl max-w-[94vw] overflow-x-auto no-scrollbar">
           <Wand2 className="w-3.5 h-3.5 text-[#E5CA94] shrink-0" aria-hidden="true" />
           <span className="text-xs font-medium text-[#F7F1E5] whitespace-nowrap">
             Preview ({decorationCount} items)
@@ -292,7 +307,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
 
       {/* Tap-to-place prompt banner */}
       {placementModeActive && !demoActive && (
-        <div className="fixed top-3 sm:top-16 left-1/2 -translate-x-1/2 z-20 bg-[#112A1E] border border-[#D4B475] rounded-xl px-4 py-2 flex items-center gap-3 shadow-lg">
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-20 bg-[#112A1E] border border-[#D4B475] rounded-xl px-4 py-2 flex items-center gap-3 shadow-lg">
           <Star className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
           <span className="text-xs text-[#F7F1E5]">Tap a branch tip or floor under tree</span>
           <button
@@ -303,6 +318,18 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
             Cancel
           </button>
         </div>
+      )}
+
+      {/* Click-away backdrop for open popovers */}
+      {(openMenu !== 'none' || playerOpen) && !dockCollapsed && (
+        <div
+          className="fixed inset-0 z-20"
+          aria-hidden="true"
+          onClick={() => {
+            setOpenMenu('none');
+            setPlayerOpen(false);
+          }}
+        />
       )}
 
       {/* Compact Mini Music Player Popover */}
@@ -463,15 +490,27 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
                   <RotateCcw className="w-4 h-4 text-[#E5CA94]" aria-hidden="true" />
                   <span>Reset View</span>
                 </button>
-                {canUndo && (
-                  <button
-                    type="button"
-                    onClick={onUndo}
-                    className="col-span-2 flex items-center justify-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2 text-xs font-medium border border-[#D4B475]/20"
-                  >
-                    <Undo2 className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
-                    <span>Undo Last Ornament</span>
-                  </button>
+                {(canUndo || canRedo) && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={onUndo}
+                      disabled={!canUndo}
+                      className="flex items-center justify-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2 text-xs font-medium border border-[#D4B475]/20 disabled:opacity-40"
+                    >
+                      <Undo2 className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
+                      <span>Undo</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onRedo}
+                      disabled={!canRedo}
+                      className="flex items-center justify-center gap-2 rounded-xl bg-[#112A1E] hover:bg-[#173828] px-3 py-2 text-xs font-medium border border-[#D4B475]/20 disabled:opacity-40"
+                    >
+                      <Redo2 className="w-4 h-4 text-[#D4B475]" aria-hidden="true" />
+                      <span>Redo</span>
+                    </button>
+                  </>
                 )}
               </>
             )}
@@ -613,18 +652,19 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
               <div className="col-span-2 space-y-2.5 text-[11px]">
                 <div className="space-y-1">
                   <span className="text-[#D4B475] font-semibold">Base Tree</span>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-3 gap-1.5">
                     {(
                       [
-                        ['classic', 'Classic Pine'],
-                        ['feathered', 'Feathered Frond'],
+                        ['classic', 'Classic'],
+                        ['feathered', 'Feathered'],
+                        ['royal_noble', 'Grand Noble'],
                       ] as [TreeBaseStyle, string][]
                     ).map(([id, label]) => (
                       <button
                         key={id}
                         type="button"
                         onClick={() => onChangeTreeBase?.(id)}
-                        className={`py-1.5 px-2 rounded-lg border text-xs font-medium ${
+                        className={`py-1.5 px-1.5 rounded-lg border text-[11px] font-medium whitespace-nowrap ${
                           treeBaseStyle === id
                             ? 'bg-[#A61C24] border-[#E5CA94] text-[#F7F1E5]'
                             : 'bg-[#112A1E] border-[#D4B475]/20 text-[#CFC4B0]'
@@ -646,6 +686,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
                         ['frosted_cedar', 'Frosted'],
                         ['white_snow', 'Ivory'],
                         ['golden_tips', 'Golden'],
+                        ['crimson_berry', 'Holly & Gold'],
                       ] as [TreeVariant, string][]
                     ).map(([id, label]) => (
                       <button
@@ -675,6 +716,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
                         ['aurora_borealis', 'Aurora'],
                         ['dawn_rose', 'Dawn'],
                         ['starlit_velvet', 'Velvet'],
+                        ['bethlehem_night', 'Bethlehem'],
                       ] as [SkyTheme, string][]
                     ).map(([id, label]) => (
                       <button
@@ -704,6 +746,7 @@ export const FloatingControls: React.FC<FloatingControlsProps> = ({
                         ['starlight_ice', 'Ice'],
                         ['candlelit_village', 'Candle'],
                         ['pine_hills', 'Hills'],
+                        ['nativity_courtyard', 'Courtyard'],
                       ] as [GroundTheme, string][]
                     ).map(([id, label]) => (
                       <button

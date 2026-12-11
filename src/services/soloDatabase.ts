@@ -162,6 +162,11 @@ export const soloDatabase = {
     await idbDelete(db, STORES.DECORATIONS, id);
   },
 
+  async replaceDecorations(decorations: Decoration[]): Promise<void> {
+    const db = await getDb();
+    await idbReplaceStore(db, STORES.DECORATIONS, decorations);
+  },
+
   async getHistory(): Promise<DecorationHistoryEntry[]> {
     const db = await getDb();
     const items = await idbGetAll<DecorationHistoryEntry>(db, STORES.DECORATION_HISTORY);

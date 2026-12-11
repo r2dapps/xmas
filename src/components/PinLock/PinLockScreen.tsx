@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Delete, Eye, EyeOff, Lock, ShieldCheck, Star } from 'lucide-react';
+import { Delete, Eye, EyeOff, Lock, Star } from 'lucide-react';
 import { PinAuthRecord } from '../../types/christmas';
 import {
   deriveAesKeyFromSecret,
@@ -359,8 +359,8 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
         </form>
 
         <div className="mt-5 pt-3.5 border-t border-[#D4B475]/15 flex items-center justify-center gap-2 text-[11px] text-[#CFC4B0]">
-          <ShieldCheck className="w-3.5 h-3.5 text-[#D4B475] shrink-0" aria-hidden="true" />
-          <span>Local AES-256 &amp; P2P E2EE · Built for every home &amp; church</span>
+          <Star className="w-3.5 h-3.5 text-[#D4B475] shrink-0" aria-hidden="true" />
+          <span>Private on your device · Built for every home &amp; church</span>
         </div>
       </div>
     </main>

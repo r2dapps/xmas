@@ -469,10 +469,19 @@ class ChristmasAudioService {
           url: URL.createObjectURL(r.blob),
         }));
       if (this.customTracks.length > 0 && this.activeSource !== 'bundled') {
+        const wasPlaying = this.isPlaying;
+        if (this.loopTimer !== null) {
+          window.clearTimeout(this.loopTimer);
+          this.loopTimer = null;
+        }
         this.activeSource = 'custom';
         this.customTrackIndex = 0;
         this.syncActiveTrackSrc();
+        if (wasPlaying && !this.muted) {
+          this.customAudioEl?.play().catch(() => undefined);
+        }
       }
+      this.emitPlayback();
       return this.getCustomTracks();
     } catch {
       return [];
@@ -550,26 +559,32 @@ class ChristmasAudioService {
     }
 
     if (this.customTracks.length === 0) {
-      if (this.customAudioEl) {
+      if (this.customAudioEl && this.activeSource === 'custom') {
         this.customAudioEl.pause();
         this.customAudioEl.src = '';
       }
-      if (!this.muted) {
+      if (this.activeSource === 'custom') {
+        this.activeSource = 'procedural';
         this.isPlaying = false;
-        this.start();
+        if (!this.muted) {
+          this.start();
+        }
       }
     } else {
       this.customTrackIndex = Math.min(this.customTrackIndex, this.customTracks.length - 1);
-      this.syncActiveTrackSrc();
-      if (this.isPlaying && !this.muted) {
-        this.customAudioEl?.play().catch(() => undefined);
+      if (this.activeSource === 'custom') {
+        this.syncActiveTrackSrc();
+        if (this.isPlaying && !this.muted) {
+          this.customAudioEl?.play().catch(() => undefined);
+        }
       }
     }
+    this.emitPlayback();
     return this.getCustomTracks();
   }
 
   public async clearCustomAudio(): Promise<void> {
-    if (this.customAudioEl) {
+    if (this.customAudioEl && this.activeSource === 'custom') {
       this.customAudioEl.pause();
       this.customAudioEl.src = '';
     }
@@ -587,10 +602,14 @@ class ChristmasAudioService {
     } catch {
       // Ignore
     }
-    if (!this.muted) {
+    if (this.activeSource === 'custom') {
+      this.activeSource = 'procedural';
       this.isPlaying = false;
-      this.start();
+      if (!this.muted) {
+        this.start();
+      }
     }
+    this.emitPlayback();
   }
 
   private ensureContext(): AudioContext | null {
@@ -626,16 +645,18 @@ class ChristmasAudioService {
   public setCarolMode(mode: CarolMode): void {
     this.carolMode = mode;
     this.stepIndex = 0;
+    this.emitPlayback();
   }
 
   public previewCarolForDay(day: number): void {
-    const now = new Date();
+    this.stop();
+    this.activeSource = 'procedural';
     this.activeDayOffset = day;
     this.stepIndex = 0;
-    if (!this.muted) {
-      this.start();
-    }
-    void now;
+    this.muted = false;
+    this.applyGain();
+    this.start();
+    this.emitPlayback();
   }
 
   public getCurrentSelection(): DailyCarolSelection {
@@ -691,6 +712,7 @@ class ChristmasAudioService {
       window.clearTimeout(this.loopTimer);
       this.loopTimer = null;
     }
+    this.emitPlayback();
   }
 
   public playSoftChime(): void {
