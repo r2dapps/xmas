@@ -225,6 +225,7 @@ export interface AppSettings {
   soundMuted: boolean;
   soundVolume: number; // 0..1
   bloomStrength: number; // 0..1.4
+  mountainMist?: number; // 0..1 procedural snow-mountain fog density
   treeBaseStyle?: TreeBaseStyle;
   lightColorTheme?: LightColorTheme;
   lightAnimation?: LightAnimationMode;

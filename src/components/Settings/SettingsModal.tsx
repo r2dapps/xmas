@@ -560,6 +560,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <div>
+              <label htmlFor="set-mist" className="block text-[11px] text-[#CFC4B0] mb-1">
+                Mountain Mist ({Math.round((settings.mountainMist ?? 0.45) * 100)}%)
+              </label>
+              <input
+                id="set-mist"
+                type="range"
+                min={0}
+                max={1}
+                step={0.02}
+                value={settings.mountainMist ?? 0.45}
+                onChange={(e) =>
+                  onUpdateSettings({
+                    mountainMist: Number(e.target.value),
+                  })
+                }
+                className="w-full accent-[#D4B475]"
+              />
+            </div>
+
+            <div>
               <label htmlFor="set-carol" className="block text-[11px] text-[#CFC4B0] mb-1">
                 Carol Melody ({activeCarolTitle})
               </label>

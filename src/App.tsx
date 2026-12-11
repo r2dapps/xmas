@@ -965,6 +965,7 @@ export default function App() {
         autoRotate={!arModeActive && (sanctuaryView || settings.autoRotateCamera)}
         touchSensitivity={settings.touchSensitivity}
         bloomStrength={settings.bloomStrength ?? 0.03}
+        mountainMist={settings.mountainMist ?? 0.45}
         arModeActive={arModeActive}
         decorations={displayedDecorations}
         selectedDecorationId={selectedDecorationId}
@@ -1132,6 +1133,7 @@ export default function App() {
           skyTheme={settings.skyTheme ?? 'evening_pine'}
           groundTheme={settings.groundTheme ?? 'christmas_plaza'}
           bloomStrength={settings.bloomStrength ?? 0.03}
+          mountainMist={settings.mountainMist ?? 0.45}
           onChangeTreeBase={(base) => {
             handleUpdateSettings({ treeBaseStyle: base });
             if (base !== 'feathered' && activeTree.variant === 'feathered_pine') {
@@ -1142,6 +1144,7 @@ export default function App() {
           onChangeSkyTheme={(sky) => handleUpdateSettings({ skyTheme: sky })}
           onChangeGroundTheme={(ground) => handleUpdateSettings({ groundTheme: ground })}
           onChangeBloomStrength={(val) => handleUpdateSettings({ bloomStrength: val })}
+          onChangeMountainMist={(val) => handleUpdateSettings({ mountainMist: val })}
           christmasEveLit={activeTree.christmasEveLit}
           whisperVerse={activeModal === 'none' && !selectedDecorationId ? whisperVerse : null}
           onToggleMute={() => handleUpdateSettings({ soundMuted: !settings.soundMuted })}

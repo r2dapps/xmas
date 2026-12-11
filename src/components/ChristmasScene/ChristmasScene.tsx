@@ -30,6 +30,8 @@ import { createSnowSystem } from './snowSystem';
 import { buildChristmasTree } from './treeBuilder';
 import { buildSkyAtmosphere } from './skyAtmosphere';
 import { buildWinterVillage } from './winterVillage';
+import { buildMountainMist } from './mountainMist';
+import { computeMountainFogParams } from '../../utils/atmosphereMath';
 
 export type CameraPreset = 'default' | 'closeup' | 'top_star' | 'base_gifts' | 'train_follow';
 
@@ -52,6 +54,7 @@ export interface ChristmasSceneProps {
   autoRotate: boolean;
   touchSensitivity: number;
   bloomStrength?: number;
+  mountainMist?: number;
   arModeActive?: boolean;
   decorations: Decoration[];
   selectedDecorationId: string | null;
@@ -191,6 +194,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
   autoRotate,
   touchSensitivity,
   bloomStrength = 0.03,
+  mountainMist = 0.45,
   arModeActive = false,
   decorations,
   selectedDecorationId,
@@ -220,6 +224,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     autoRotate,
     touchSensitivity,
     bloomStrength,
+    mountainMist,
     arModeActive,
     placementModeActive,
     placementSurface,
@@ -242,6 +247,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     autoRotate,
     touchSensitivity,
     bloomStrength,
+    mountainMist,
     arModeActive,
     placementModeActive,
     placementSurface,
@@ -430,6 +436,10 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
     // Santa's Snow-Roofed Cottage, Sleigh Gift Cart & Lantern Posts
     const winterVillage = buildWinterVillage();
     scene.add(winterVillage.group);
+
+    // Procedural Height-Based Drifting Snow-Mountain Mist
+    const mountainMistSystem = buildMountainMist();
+    scene.add(mountainMistSystem.group);
 
     // Anchored hero group (allows clean real-world tabletop/floor scaling during WebXR AR)
     const arAnchorGroup = new THREE.Group();
@@ -647,6 +657,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
       perimeterTrees.visible = !active;
       skyAtmosphere.group.visible = !active;
       winterVillage.group.visible = !active;
+      mountainMistSystem.group.visible = !active && propsRef.current.mountainMist > 0.005;
       if (!active) {
         arAnchorGroup.position.set(0, 0, 0);
       }
@@ -960,6 +971,27 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
         propsRef.current.skyTheme,
         propsRef.current.christmasEveLit,
       );
+      if (!propsRef.current.arModeActive) {
+        const curLightCfg = LIGHTING_CONFIGS[propsRef.current.lightingPreset];
+        const fogParams = computeMountainFogParams(
+          propsRef.current.mountainMist,
+          curLightCfg.fogDensity,
+          propsRef.current.lightingPreset,
+          propsRef.current.skyTheme,
+        );
+        if (scene.fog instanceof THREE.FogExp2) {
+          scene.fog.density = fogParams.expFogDensity;
+        }
+        mountainMistSystem.update(
+          elapsed,
+          propsRef.current.mountainMist,
+          propsRef.current.lightingPreset,
+          propsRef.current.skyTheme,
+          curLightCfg.fogDensity,
+        );
+      } else {
+        mountainMistSystem.group.visible = false;
+      }
       winterVillage.update(elapsed, propsRef.current.christmasEveLit);
       tree.updateLighting(
         propsRef.current.lightingPreset,
@@ -1164,6 +1196,7 @@ export const ChristmasScene: React.FC<ChristmasSceneProps> = ({
       arShadowMat.dispose();
       perimeterGeo.dispose();
       perimeterMat.dispose();
+      mountainMistSystem.dispose();
       envTarget.dispose();
       composer?.dispose();
       renderer.dispose();

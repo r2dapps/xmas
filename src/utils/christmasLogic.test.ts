@@ -26,6 +26,7 @@ import {
   getBranchTipSlot,
   getTreeVariantShapeMultiplier,
 } from './treeGeometryMath';
+import { computeMountainFogParams } from './atmosphereMath';
 import {
   detectClockDiscrepancy,
   formatCountdown,
@@ -406,6 +407,25 @@ test('Grand Noble Fir base style and Holly & Gold foliage variant compute valid 
   assert.equal(mult.xz, 1.05);
   assert.equal(mult.y, 1.02);
 });
+
+test('procedural mountain mist clamps intensity, preserves clear foreground fog bounds, and harmonizes tint per sky', () => {
+  const zero = computeMountainFogParams(0, 0.017, 'candlelight_evening', 'evening_pine');
+  assert.equal(zero.mistDensity, 0);
+  assert.equal(zero.valleySheetOpacity, 0);
+  assert.equal(zero.ridgeVeilOpacity, 0);
+  assert.equal(zero.expFogDensity, 0.017);
+
+  const high = computeMountainFogParams(1.5, 0.017, 'midnight_starlight', 'bethlehem_night');
+  assert.equal(high.mistDensity, 1);
+  assert.ok(high.expFogDensity > 0.025 && high.expFogDensity <= 0.04);
+  assert.ok(high.valleySheetOpacity > 0.45 && high.ridgeVeilOpacity > 0.4);
+  assert.equal(high.mistGlowHex, 0xf7dca2);
+
+  const aurora = computeMountainFogParams(0.5, 0.017, 'candlelight_evening', 'aurora_borealis');
+  assert.equal(aurora.mistGlowHex, 0x8ef0cf);
+  assert.notEqual(aurora.mistColorHex, high.mistColorHex);
+});
+
 
 
 
